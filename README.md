@@ -39,10 +39,10 @@ https://github.com/xua123/dsh-server-monitor
 ### GitHub Release tarball
 
 ```text
-https://github.com/xua123/dsh-server-monitor/releases/download/v0.2.9/dsh-server-monitor-0.2.9.tgz
+https://github.com/xua123/dsh-server-monitor/releases/download/v0.2.10/dsh-server-monitor-0.2.10.tgz
 ```
 
-The URL is pinned to `v0.2.9`, so the asset name can safely contain the version.
+The URL is pinned to `v0.2.10`, so the asset name can safely contain the version.
 
 Requirements: DSH `>= 0.2.1-rc.1`, Node `>= 20`.
 

@@ -540,6 +540,31 @@
   .batch-progress > div { width: 0; height: 100%; border-radius: inherit; background: var(--accent); transition: width .2s ease; }
   .batch-progress.active > div { animation: batch-progress 1.1s ease-in-out infinite; }
   @keyframes batch-progress { 0% { width: 10%; } 50% { width: 75%; } 100% { width: 95%; } }
+  .run-panel { width: min(640px, 100%); }
+  .run-image-card { display: flex; align-items: center; gap: 10px; padding: 10px; margin-bottom: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--card-soft); }
+  .run-image-icon { width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; flex: none; border-radius: 8px; background: var(--bg-soft); color: var(--accent); }
+  .run-image-icon svg { width: 18px; height: 18px; }
+  .run-image-copy { min-width: 0; }
+  .run-image-label { display: block; font-size: 10px; color: var(--muted); margin-bottom: 2px; }
+  .run-image-name { margin: 0; color: var(--text); font-size: 12px; line-height: 1.4; word-break: break-all; }
+  .run-tabs { display: flex; gap: 3px; padding: 3px; margin-bottom: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-soft); }
+  .run-tabs label { flex: 1; display: flex; cursor: pointer; }
+  .run-tabs input { position: absolute; opacity: 0; pointer-events: none; }
+  .run-tabs span { flex: 1; text-align: center; padding: 6px 8px; border-radius: 7px; color: var(--muted); font-size: 11px; }
+  .run-tabs label:has(input:checked) span { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .run-grid { gap: 10px 12px; }
+  .run-grid label small { font-size: 9.5px; color: var(--muted); line-height: 1.3; }
+  .run-custom-label { display: block; margin-bottom: 5px; font-size: 11px; color: var(--muted); }
+  .run-custom textarea { width: 100%; box-sizing: border-box; padding: 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg-soft); color: var(--text); font: 11px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; resize: vertical; outline: none; }
+  .run-custom textarea:focus { border-color: var(--accent); }
+  .run-hint { margin: 6px 0 0; color: var(--muted); font-size: 10.5px; line-height: 1.5; }
+  .run-hint code { color: var(--text-2); }
+  .docker-search { display: flex; align-items: center; gap: 8px; width: 100%; margin: 2px 0 9px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--card-soft); box-sizing: border-box; }
+  .docker-search svg { width: 14px; height: 14px; flex: none; color: var(--muted); }
+  .docker-search input { flex: 1 1 auto; width: 100%; min-width: 0; height: 24px; border: 0; outline: 0; background: transparent; color: var(--text); font-size: 12px; }
+  .docker-search input::placeholder { color: var(--muted); }
+  .docker-progress { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; color: var(--text-2); font-size: 12px; }
+  .docker-progress .spinner { width: 12px; height: 12px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
   .batch-list { max-height: 260px; overflow: auto; margin: 4px 0 0; padding: 0 0 0 18px; color: var(--text-2); font-size: 11.5px; line-height: 1.7; }
   .docker-tree-toggle { margin-top: 7px; padding: 0; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 10.5px; cursor: pointer; }
   .docker-tree { margin-top: 4px; display: grid; gap: 2px; }
@@ -780,6 +805,7 @@
       </div>
       <div class="modal-body">
         <p id="docker-text" style="margin:0 0 10px;line-height:1.6"></p>
+        <p class="docker-progress" id="docker-progress" hidden><span class="spinner"></span><span id="docker-progress-text"></span></p>
         <p id="docker-error" style="margin:0 0 10px;color:var(--bad);font-size:12px;line-height:1.5" hidden></p>
         <div class="actions">
           <button class="btn" id="docker-cancel" type="button">取消</button>
@@ -804,6 +830,82 @@
         <div class="actions">
           <button class="btn" id="batch-cancel" type="button">取消</button>
           <button class="btn danger" id="batch-confirm" type="button">确认删除</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="docker-run-modal" hidden>
+    <div class="modal-panel run-panel" role="dialog" aria-modal="true" aria-labelledby="docker-run-title">
+      <div class="modal-head">
+        <h2 id="docker-run-title">从镜像启动容器</h2>
+        <button class="icon-btn" id="docker-run-close" type="button" aria-label="关闭">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="run-image-card">
+          <span class="run-image-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"></rect><path d="M8 8h8M8 12h8M8 16h5"></path></svg>
+          </span>
+          <div class="run-image-copy">
+            <span class="run-image-label">镜像</span>
+            <p id="docker-run-image" class="run-image-name"></p>
+          </div>
+        </div>
+
+        <div class="run-tabs">
+          <label><input type="radio" name="docker-run-mode" value="template" checked><span>模板参数</span></label>
+          <label><input type="radio" name="docker-run-mode" value="custom"><span>自定义 docker run</span></label>
+        </div>
+
+        <div id="docker-run-template" class="form-grid run-grid">
+          <label>容器名称
+            <input id="docker-run-name" placeholder="留空自动生成">
+            <small>可选，例如 web-01</small>
+          </label>
+          <label>端口映射
+            <input id="docker-run-ports" placeholder="8080:80">
+            <small>每行一个，例如 8080:80</small>
+          </label>
+          <label>重启策略
+            <select id="docker-run-restart">
+              <option value="no">不自动重启</option>
+              <option value="unless-stopped">unless-stopped</option>
+              <option value="always">always</option>
+              <option value="on-failure">on-failure</option>
+            </select>
+          </label>
+          <label>网络
+            <input id="docker-run-network" placeholder="bridge">
+            <small>可选，例如 bridge / host</small>
+          </label>
+          <label class="full">挂载卷
+            <textarea id="docker-run-volumes" rows="2" placeholder="/host/path:/container/path"></textarea>
+            <small>每行一个</small>
+          </label>
+          <label class="full">环境变量
+            <textarea id="docker-run-env" rows="2" placeholder="KEY=VALUE"></textarea>
+            <small>每行一个</small>
+          </label>
+          <label>工作目录
+            <input id="docker-run-workdir" placeholder="/app">
+            <small>可选</small>
+          </label>
+          <label>启动命令
+            <input id="docker-run-command" placeholder="python app.py">
+            <small>可选，追加到镜像名之后</small>
+          </label>
+        </div>
+
+        <div id="docker-run-custom" class="run-custom" hidden>
+          <label class="run-custom-label" for="docker-run-custom-command">完整命令</label>
+          <textarea id="docker-run-custom-command" rows="6" spellcheck="false" placeholder="docker run -d --name demo -p 8080:80 image:tag"></textarea>
+          <p class="run-hint">必须以 <code>docker run</code> 开头；在当前服务器的 SSH 用户下执行。</p>
+        </div>
+
+        <p id="docker-run-error" class="form-msg error" hidden></p>
+        <div class="actions">
+          <button class="btn" id="docker-run-cancel" type="button">取消</button>
+          <button class="btn primary" id="docker-run-start" type="button">启动容器</button>
         </div>
       </div>
     </div>
@@ -897,6 +999,7 @@
     dockerSections: { images: false, running: false, stopped: false },
     dockerExpanded: Object.create(null),
     dockerSelected: { images: new Set(), containers: new Set() },
+    dockerQuery: '',
     dockerFocusId: null,
     dockerBatch: null,
     drawerTab: 'top',
@@ -956,6 +1059,23 @@
     killCancel: document.getElementById('kill-cancel'),
     killClose: document.getElementById('kill-close'),
     dockerModal: document.getElementById('docker-modal'),
+    dockerRunModal: document.getElementById('docker-run-modal'),
+    dockerRunImage: document.getElementById('docker-run-image'),
+    dockerRunTemplate: document.getElementById('docker-run-template'),
+    dockerRunCustom: document.getElementById('docker-run-custom'),
+    dockerRunName: document.getElementById('docker-run-name'),
+    dockerRunPorts: document.getElementById('docker-run-ports'),
+    dockerRunVolumes: document.getElementById('docker-run-volumes'),
+    dockerRunEnv: document.getElementById('docker-run-env'),
+    dockerRunRestart: document.getElementById('docker-run-restart'),
+    dockerRunNetwork: document.getElementById('docker-run-network'),
+    dockerRunWorkdir: document.getElementById('docker-run-workdir'),
+    dockerRunCommand: document.getElementById('docker-run-command'),
+    dockerRunCustomCommand: document.getElementById('docker-run-custom-command'),
+    dockerRunError: document.getElementById('docker-run-error'),
+    dockerRunStart: document.getElementById('docker-run-start'),
+    dockerRunCancel: document.getElementById('docker-run-cancel'),
+    dockerRunClose: document.getElementById('docker-run-close'),
     batchModal: document.getElementById('batch-modal'),
     batchTitle: document.getElementById('batch-title'),
     batchText: document.getElementById('batch-text'),
@@ -969,6 +1089,8 @@
     batchClose: document.getElementById('batch-close'),
     dockerText: document.getElementById('docker-text'),
     dockerError: document.getElementById('docker-error'),
+    dockerProgress: document.getElementById('docker-progress'),
+    dockerProgressText: document.getElementById('docker-progress-text'),
     dockerConfirm: document.getElementById('docker-confirm'),
     dockerCancel: document.getElementById('docker-cancel'),
     dockerClose: document.getElementById('docker-close'),
@@ -1832,6 +1954,7 @@
     state.dockerSections = { images: false, running: false, stopped: false }
     state.dockerExpanded = Object.create(null)
     state.dockerSelected = { images: new Set(), containers: new Set() }
+    state.dockerQuery = ''
     state.dockerFocusId = null
     state.dockerBatch = null
     els.drawerBackdrop.hidden = false
@@ -2528,14 +2651,51 @@
       els.drawerBody.appendChild(el('div', 'target-empty', '未检测到 Docker，或当前用户没有 Docker 权限。'))
       return
     }
-    els.drawerBody.appendChild(el('div', 'proc-meta', '镜像 ' + docker.images.length + ' 个 · 运行中容器 ' + docker.running.length + ' 个 · 停止容器 ' + docker.stopped.length + ' 个'))
-    dockerSection('images', '镜像列表', docker.images, function (image) {
+    var search = el('div', 'docker-search')
+    search.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.2-3.2"></path></svg>'
+    var searchInput = document.createElement('input')
+    searchInput.type = 'search'
+    searchInput.placeholder = '搜索镜像 / 容器名称、ID、镜像'
+    searchInput.value = state.dockerQuery || ''
+    searchInput.addEventListener('input', function () {
+      state.dockerQuery = String(searchInput.value || '').trim().toLowerCase()
+      var caret = searchInput.selectionStart === null ? searchInput.value.length : searchInput.selectionStart
+      renderDrawer()
+      var nextInput = document.querySelector('.docker-search input[type="search"]')
+      if (nextInput) {
+        nextInput.focus()
+        try { nextInput.setSelectionRange(caret, caret) } catch (e) {}
+      }
+    })
+    search.appendChild(searchInput)
+    els.drawerBody.appendChild(search)
+    var query = state.dockerQuery || ''
+    var match = function (parts) {
+      if (query === '') return true
+      return parts.join(' ').toLowerCase().indexOf(query) >= 0
+    }
+    var images = (docker.images || []).filter(function (image) {
+      return match([image.repository, image.tag, image.id, image.shortId, image.size])
+    })
+    var running = (docker.running || []).filter(function (container) {
+      return match([container.name, container.shortId, container.image, container.status, container.ports, container.networks])
+    })
+    var stopped = (docker.stopped || []).filter(function (container) {
+      return match([container.name, container.shortId, container.image, container.status, container.ports, container.networks])
+    })
+    var metaText = '镜像 ' + images.length + '/' + docker.images.length + ' 个 · 运行中容器 ' + running.length + '/' + docker.running.length + ' 个 · 停止容器 ' + stopped.length + '/' + docker.stopped.length + ' 个'
+    els.drawerBody.appendChild(el('div', 'proc-meta', metaText))
+    dockerSection('images', '镜像列表', images, function (image) {
       var card = el('div', 'docker-card')
       var head = el('div', 'docker-card-head')
       var left = el('div', 'docker-left')
       left.appendChild(dockerCheckbox('images', image))
       left.appendChild(el('div', 'docker-name', dockerImageRef(image)))
       head.appendChild(left)
+      var runButton = el('button', 'btn ok docker-action-btn', '启动')
+      runButton.type = 'button'
+      runButton.addEventListener('click', function (event) { event.stopPropagation(); openDockerRun(image) })
+      head.appendChild(runButton)
       head.appendChild(dockerButton('删除', 'image', 'rmi', image, 'danger'))
       card.appendChild(head)
       card.appendChild(el('div', 'docker-sub', 'ID ' + image.shortId))
@@ -2559,7 +2719,7 @@
       return card
     }, '没有镜像。')
 
-    dockerSection('running', '运行中的容器', docker.running, function (container) {
+    dockerSection('running', '运行中的容器', running, function (container) {
       var card = el('div', 'docker-card')
       card.setAttribute('data-container-id', container.id)
       if (state.dockerFocusId === container.id) card.classList.add('docker-focus')
@@ -2581,7 +2741,7 @@
       return card
     }, '没有运行中的容器。')
 
-    dockerSection('stopped', '停止的容器', docker.stopped, function (container) {
+    dockerSection('stopped', '停止的容器', stopped, function (container) {
       var card = el('div', 'docker-card')
       card.setAttribute('data-container-id', container.id)
       if (state.dockerFocusId === container.id) card.classList.add('docker-focus')
@@ -3317,6 +3477,94 @@
     els.deletedToggle.setAttribute('aria-expanded', open ? 'true' : 'false')
     if (open) loadHiddenList()
   })
+  function dockerRunMode() {
+    var checked = document.querySelector('input[name="docker-run-mode"]:checked')
+    return checked && checked.value === 'custom' ? 'custom' : 'template'
+  }
+
+  function syncDockerRunMode() {
+    var custom = dockerRunMode() === 'custom'
+    els.dockerRunTemplate.hidden = custom
+    els.dockerRunCustom.hidden = !custom
+  }
+
+  function openDockerRun(image) {
+    state.dockerRunImage = image
+    els.dockerRunImage.textContent = dockerImageRef(image) + ' · ID ' + image.shortId
+    els.dockerRunName.value = ''
+    els.dockerRunPorts.value = ''
+    els.dockerRunVolumes.value = ''
+    els.dockerRunEnv.value = ''
+    els.dockerRunRestart.value = 'no'
+    els.dockerRunNetwork.value = ''
+    els.dockerRunWorkdir.value = ''
+    els.dockerRunCommand.value = ''
+    els.dockerRunCustomCommand.value = ''
+    els.dockerRunError.hidden = true
+    els.dockerRunError.textContent = ''
+    els.dockerRunStart.disabled = false
+    els.dockerRunStart.textContent = '启动容器'
+    document.querySelectorAll('input[name="docker-run-mode"]').forEach(function (input) {
+      input.checked = input.value === 'template'
+    })
+    syncDockerRunMode()
+    els.dockerRunModal.hidden = false
+  }
+
+  function closeDockerRun() {
+    state.dockerRunImage = null
+    els.dockerRunModal.hidden = true
+  }
+
+  function submitDockerRun() {
+    var image = state.dockerRunImage
+    if (!image) return
+    if (!writeToken) {
+      els.dockerRunError.hidden = false
+      els.dockerRunError.textContent = '页面令牌缺失，请刷新页面后重试'
+      return
+    }
+    var mode = dockerRunMode()
+    var body = { image: image.id, mode: mode }
+    if (mode === 'custom') {
+      body.command = String(els.dockerRunCustomCommand.value || '').trim()
+      if (body.command === '') {
+        els.dockerRunError.hidden = false
+        els.dockerRunError.textContent = '请输入 docker run 命令'
+        return
+      }
+    } else {
+      body.name = String(els.dockerRunName.value || '').trim()
+      body.ports = String(els.dockerRunPorts.value || '').trim()
+      body.volumes = String(els.dockerRunVolumes.value || '').trim()
+      body.env = String(els.dockerRunEnv.value || '').trim()
+      body.restart = els.dockerRunRestart.value
+      body.network = String(els.dockerRunNetwork.value || '').trim()
+      body.workdir = String(els.dockerRunWorkdir.value || '').trim()
+      body.command = String(els.dockerRunCommand.value || '').trim()
+    }
+    els.dockerRunStart.disabled = true
+    els.dockerRunStart.textContent = '启动中…'
+    els.dockerRunError.hidden = true
+    fetch('api/hosts/' + encodeURIComponent(state.drawerHostId) + '/docker/run', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-monitor-token': writeToken },
+      body: JSON.stringify(body),
+    }).then(function (response) {
+      return response.json().then(function (payload) { return { ok: response.ok, body: payload } })
+    }).then(function (result) {
+      if (!result.ok || !result.body || result.body.ok !== true) throw new Error((result.body && result.body.error) || '启动容器失败')
+      closeDockerRun()
+      showBanner('已从镜像 ' + dockerImageRef(image) + ' 启动容器')
+      loadDrawerDetails(true)
+    }).catch(function (error) {
+      els.dockerRunStart.disabled = false
+      els.dockerRunStart.textContent = '重试启动'
+      els.dockerRunError.hidden = false
+      els.dockerRunError.textContent = (error && error.message) || String(error)
+    })
+  }
+
   function openDockerAction(kind, action, item) {
     var name = kind === 'image'
       ? ((item.repository || '<none>') + ':' + (item.tag || '<none>'))
@@ -3339,6 +3587,7 @@
     els.dockerText.textContent = questions[action] || ('确认执行「' + action + '」？')
     els.dockerError.hidden = true
     els.dockerError.textContent = ''
+    els.dockerProgress.hidden = true
     els.dockerConfirm.disabled = false
     els.dockerConfirm.textContent = labels[action] || '确认'
     els.dockerModal.hidden = false
@@ -3349,6 +3598,37 @@
     els.dockerModal.hidden = true
   }
 
+  function applyDockerActionLocally(target) {
+    var docker = state.drawerData && state.drawerData.docker
+    if (!docker) return
+    var id = target.target
+    if (target.kind === 'image') {
+      docker.images = (docker.images || []).filter(function (item) { return item.id !== id })
+      renderDrawer()
+      return
+    }
+    var running = (docker.running || []).slice()
+    var stopped = (docker.stopped || []).slice()
+    var item = running.find(function (entry) { return entry.id === id })
+    if (item === undefined) item = stopped.find(function (entry) { return entry.id === id })
+    if (item === undefined) return
+    if (target.action === 'rm') {
+      docker.running = running.filter(function (entry) { return entry.id !== id })
+      docker.stopped = stopped.filter(function (entry) { return entry.id !== id })
+    } else if (target.action === 'stop') {
+      docker.running = running.filter(function (entry) { return entry.id !== id })
+      docker.stopped = stopped.concat([{ ...item, status: 'Exited (0)', running: false }])
+    } else if (target.action === 'start') {
+      docker.stopped = stopped.filter(function (entry) { return entry.id !== id })
+      docker.running = running.concat([{ ...item, status: 'Up', running: true }])
+    } else if (target.action === 'restart') {
+      docker.running = running.map(function (entry) {
+        return entry.id === id ? { ...entry, status: 'Up', running: true } : entry
+      })
+    }
+    renderDrawer()
+  }
+
   function confirmDockerAction() {
     var target = state.dockerTarget
     var hostId = state.drawerHostId
@@ -3356,6 +3636,9 @@
     els.dockerConfirm.disabled = true
     els.dockerConfirm.textContent = '执行中…'
     els.dockerError.hidden = true
+    var progressLabels = { rmi: '正在删除镜像…', rm: '正在删除容器…', stop: '正在停止容器…', restart: '正在重启容器…', start: '正在启动容器…' }
+    els.dockerProgress.hidden = false
+    els.dockerProgressText.textContent = progressLabels[target.action] || '正在执行操作…'
     fetch('api/hosts/' + encodeURIComponent(hostId) + '/docker', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-monitor-token': writeToken },
@@ -3373,12 +3656,15 @@
           if (blockers.length) dockerMsg += '（仍在使用：' + blockers.map(function (item) { return item.name }).join('、') + '）'
           throw new Error(dockerMsg)
         }
+        els.dockerProgress.hidden = true
         closeDockerModal()
         state.dockerInspectCache = Object.create(null)
+        applyDockerActionLocally(target)
         showBanner('已' + (target.action === 'rmi' ? '删除镜像' : target.action === 'rm' ? '删除容器' : target.action === 'stop' ? '停止容器' : target.action === 'restart' ? '重启容器' : '启动容器') + '「' + target.name + '」')
-        loadDrawerDetails(true)
+        window.setTimeout(function () { loadDrawerDetails(true) }, 2500)
       })
       .catch(function (error) {
+        els.dockerProgress.hidden = true
         els.dockerError.hidden = false
         els.dockerError.textContent = (error && error.message) || String(error)
         els.dockerConfirm.disabled = false
@@ -3391,6 +3677,15 @@
   els.batchClose.addEventListener('click', closeDockerBatch)
   els.batchModal.addEventListener('click', function (event) {
     if (event.target === els.batchModal) closeDockerBatch()
+  })
+  els.dockerRunStart.addEventListener('click', submitDockerRun)
+  els.dockerRunCancel.addEventListener('click', closeDockerRun)
+  els.dockerRunClose.addEventListener('click', closeDockerRun)
+  els.dockerRunModal.addEventListener('click', function (event) {
+    if (event.target === els.dockerRunModal) closeDockerRun()
+  })
+  document.querySelectorAll('input[name="docker-run-mode"]').forEach(function (input) {
+    input.addEventListener('change', syncDockerRunMode)
   })
   els.dockerConfirm.addEventListener('click', confirmDockerAction)
   els.dockerCancel.addEventListener('click', closeDockerModal)
@@ -3475,7 +3770,8 @@
   document.addEventListener('keydown', function (event) {
     if (event.key === 'Escape') {
       closeAllSelects()
-      if (!els.batchModal.hidden) closeDockerBatch()
+      if (!els.dockerRunModal.hidden) closeDockerRun()
+      else if (!els.batchModal.hidden) closeDockerBatch()
       else if (!els.dockerModal.hidden) closeDockerModal()
       else if (!els.killModal.hidden) closeKillModal()
       else if (!els.drawerBackdrop.hidden) closeDrawer()
