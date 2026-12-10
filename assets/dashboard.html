@@ -3272,8 +3272,8 @@
       return response.json().then(function (payload) { return { response: response, payload: payload } })
     }).then(function (result) {
       if (!result.response.ok || !result.payload.ok) throw new Error(result.payload.error || '保存失败')
-      resetTargetEdit()
-      setTargetMsg(isEdit ? '已更新，正在重新采集…' : '已添加，正在建立 SSH 连接…', 'ok')
+      closeTargets()
+      showBanner(isEdit ? '已更新服务器，正在刷新…' : '已添加服务器，正在连接…')
       load(true)
     }).catch(function (error) {
       setTargetMsg((error && error.message) || String(error), 'error')
