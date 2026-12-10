@@ -3271,9 +3271,11 @@
     }).then(function (response) {
       return response.json().then(function (payload) { return { response: response, payload: payload } })
     }).then(function (result) {
-      if (!result.response.ok || !result.payload.ok) throw new Error(result.payload.error || '保存失败')
+      if (!result.response.ok || !result.payload.ok) {
+        throw new Error(result.payload.error || '保存失败')
+      }
       closeTargets()
-      showBanner(isEdit ? '已更新服务器，正在刷新…' : '已添加服务器，正在连接…')
+      showBanner(isEdit ? '已更新服务器' : '已添加服务器')
       load(true)
     }).catch(function (error) {
       setTargetMsg((error && error.message) || String(error), 'error')
