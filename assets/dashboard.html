@@ -421,6 +421,8 @@
   table.list-table td { padding: 9px 12px; border-bottom: 1px solid color-mix(in srgb, var(--border) 65%, transparent); vertical-align: middle; }
   table.list-table tbody tr { cursor: pointer; }
   table.list-table tbody tr:hover { background: var(--card-soft); }
+  .list-session-btn { border: 1px solid var(--accent); border-radius: 6px; background: transparent; color: var(--accent); font-size: 11px; padding: 4px 8px; cursor: pointer; white-space: nowrap; }
+  .list-session-btn:hover { background: var(--accent); color: #fff; }
   table.list-table tbody tr:last-child td { border-bottom: 0; }
   .custom-interval { display: inline-flex; align-items: center; gap: 4px; }
   .custom-interval[hidden] { display: none; }
@@ -1810,7 +1812,7 @@
     var table = el('table', 'list-table')
     var thead = document.createElement('thead')
     var htr = document.createElement('tr')
-    ;['监控', '服务器', 'CPU', '内存', '磁盘', 'GPU / NPU / DCU', '网络速率', '状态 / 延迟'].forEach(function (lbl) {
+    ;['监控', '服务器', 'CPU', '内存', '磁盘', 'GPU / NPU / DCU', '网络速率', '状态 / 延迟', '操作'].forEach(function (lbl) {
       htr.appendChild(el('th', '', lbl))
     })
     thead.appendChild(htr)
@@ -1867,6 +1869,18 @@
       var statusTd = document.createElement('td')
       statusTd.textContent = offline ? '离线' : connecting ? '采集中' : ((entry.latencyMs !== null && entry.latencyMs !== undefined) ? entry.latencyMs + ' ms' : '在线')
       tr.appendChild(statusTd)
+
+      var actionTd = document.createElement('td')
+      if (!connecting) {
+        var sessionBtn = el('button', 'list-session-btn', '新建会话')
+        sessionBtn.type = 'button'
+        sessionBtn.addEventListener('click', function (event) {
+          event.stopPropagation()
+          openNewSession(entry)
+        })
+        actionTd.appendChild(sessionBtn)
+      }
+      tr.appendChild(actionTd)
       tbody.appendChild(tr)
     })
     table.appendChild(tbody)
