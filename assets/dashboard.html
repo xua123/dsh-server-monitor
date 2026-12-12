@@ -345,6 +345,24 @@
   }
   .target-row .restore:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 
+  .card-session { width: 100%; margin-top: 8px; padding: 7px 9px; border: 1px solid transparent; border-radius: 8px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 600; cursor: pointer; }
+  .card-session:hover { filter: brightness(1.08); }
+  .field-block { display: flex; flex-direction: column; gap: 5px; margin-bottom: 10px; font-size: 11px; color: var(--muted); }
+  .dir-browser { margin: 0 0 10px; padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-soft); }
+  .dir-browser-head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; color: var(--text-2); font-size: 11px; }
+  .dir-up-btn { border: 0; background: transparent; color: var(--text-2); font-size: 11px; padding: 3px 5px; border-radius: 5px; cursor: pointer; white-space: nowrap; }
+  .dir-up-btn:hover { color: var(--text); background: var(--card); }
+  .dir-browser-head span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dir-browser-list { max-height: 160px; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
+  .dir-browser-item { text-align: left; padding: 5px 7px; border: 0; border-radius: 5px; background: transparent; color: var(--text); font-size: 11px; cursor: pointer; }
+  .dir-browser-item:hover { background: var(--card); }
+  .dir-browser-status { margin: 6px 0 0; color: var(--muted); font-size: 10px; }
+  .path-row { display: flex; gap: 6px; align-items: center; }
+  .path-row select { flex: 1; min-width: 0; }
+  .path-row input { flex: 1; min-width: 0; }
+  .path-row .btn { flex: none; padding: 7px 10px; white-space: nowrap; }
+  .field-block select, .field-block input { width: 100%; box-sizing: border-box; padding: 7px 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--bg-soft); color: var(--text); font-size: 12px; outline: none; }
+  .field-block select:focus, .field-block input:focus { border-color: var(--accent); }
   .card-actions { display: flex; align-items: center; gap: 2px; flex: none; margin: -3px -4px 0 0; }
   .card-monitor {
     flex: none; width: 24px; height: 24px; padding: 0; border-radius: 6px; cursor: pointer;
@@ -911,6 +929,42 @@
     </div>
   </div>
 
+  <div class="modal" id="new-session-modal" hidden>
+    <div class="modal-panel" style="width:min(520px,100%)" role="dialog" aria-modal="true" aria-labelledby="new-session-title">
+      <div class="modal-head">
+        <h2 id="new-session-title">新建会话</h2>
+        <button class="icon-btn" id="new-session-close" type="button" aria-label="关闭">×</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-sub" id="new-session-host" style="margin:0 0 10px"></p>
+        <label class="field-block">选择该服务器的工作区
+          <div class="path-row">
+            <select id="new-session-workspace"></select>
+            <button class="btn" id="new-session-browse" type="button">浏览…</button>
+            <button class="btn" id="new-session-home" type="button">~ 主目录</button>
+          </div>
+        </label>
+        <input type="hidden" id="new-session-path">
+        <div class="dir-browser" id="new-session-browser" hidden>
+          <div class="dir-browser-head">
+            <button class="dir-up-btn" id="new-session-dir-up" type="button">↑ 上一级</button>
+            <span id="new-session-dir-path"></span>
+          </div>
+          <div class="dir-browser-list" id="new-session-dir-list-box"></div>
+          <p class="dir-browser-status" id="new-session-dir-status"></p>
+        </div>
+        <label class="field-block">会话名称
+          <input id="new-session-name" placeholder="默认使用服务器名称">
+        </label>
+        <p id="new-session-error" class="form-msg error" hidden></p>
+        <div class="actions">
+          <button class="btn" id="new-session-cancel" type="button">取消</button>
+          <button class="btn primary" id="new-session-create" type="button">创建并启动</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="modal" id="kill-modal" hidden>
     <div class="modal-panel" style="width:min(480px,100%)" role="dialog" aria-modal="true" aria-labelledby="kill-title">
       <div class="modal-head">
@@ -1088,6 +1142,22 @@
     batchCancel: document.getElementById('batch-cancel'),
     batchClose: document.getElementById('batch-close'),
     dockerText: document.getElementById('docker-text'),
+    newSessionModal: document.getElementById('new-session-modal'),
+    newSessionHost: document.getElementById('new-session-host'),
+    newSessionWorkspace: document.getElementById('new-session-workspace'),
+    newSessionPath: document.getElementById('new-session-path'),
+    newSessionBrowse: document.getElementById('new-session-browse'),
+    newSessionHome: document.getElementById('new-session-home'),
+    newSessionBrowser: document.getElementById('new-session-browser'),
+    newSessionDirUp: document.getElementById('new-session-dir-up'),
+    newSessionDirPath: document.getElementById('new-session-dir-path'),
+    newSessionDirList: document.getElementById('new-session-dir-list-box'),
+    newSessionDirStatus: document.getElementById('new-session-dir-status'),
+    newSessionName: document.getElementById('new-session-name'),
+    newSessionError: document.getElementById('new-session-error'),
+    newSessionCreate: document.getElementById('new-session-create'),
+    newSessionCancel: document.getElementById('new-session-cancel'),
+    newSessionClose: document.getElementById('new-session-close'),
     dockerError: document.getElementById('docker-error'),
     dockerProgress: document.getElementById('docker-progress'),
     dockerProgressText: document.getElementById('docker-progress-text'),
@@ -1574,6 +1644,15 @@
       foot.appendChild(el('span', 'card-detail-hint', '占用详情 ›'))
     }
     node.appendChild(foot)
+    if (!connecting) {
+      var newSessionBtn = el('button', 'card-session', '+ 新建会话')
+      newSessionBtn.type = 'button'
+      newSessionBtn.addEventListener('click', function (event) {
+        event.stopPropagation()
+        openNewSession(entry)
+      })
+      node.appendChild(newSessionBtn)
+    }
     return node
   }
 
@@ -2252,8 +2331,8 @@
     button.addEventListener('click', function (event) {
       event.stopPropagation()
       var selectedKind = kind === 'image' ? 'images' : 'containers'
-      if ((action === 'rmi' || action === 'rm') && state.dockerSelected[selectedKind].size >= 2) {
-        openDockerBatch(selectedKind)
+      if (state.dockerSelected[selectedKind].size >= 2) {
+        openDockerBatch(selectedKind, action)
         return
       }
       openDockerAction(kind, action, item)
@@ -2447,18 +2526,22 @@
     })
   }
 
-  function openDockerBatch(kind) {
+  function openDockerBatch(kind, action) {
     var ids = [...state.dockerSelected[kind]]
     if (ids.length < 2) return
     var items = batchItems(kind, ids)
+    var labels = { rmi: '删除镜像', rm: '删除容器', stop: '停止容器', start: '启动容器', restart: '重启容器' }
+    var batchAction = action || (kind === 'images' ? 'rmi' : 'rm')
     if (state.batchPollTimer) window.clearTimeout(state.batchPollTimer)
     clearBatchEstimate()
     state.batchSuccessSeen = 0
     state.batchResetAt = 0
-    state.dockerBatch = { kind, targets: ids, items }
+    state.dockerBatch = { kind, action: batchAction, targets: ids, items }
     var label = kind === 'images' ? '镜像' : '容器'
-    els.batchTitle.textContent = '删除选中的 ' + ids.length + ' 个' + label
-    els.batchText.textContent = '以下' + label + '将被删除，此操作不可恢复。'
+    els.batchTitle.textContent = '批量' + labels[batchAction] + '（' + ids.length + '）'
+    els.batchText.textContent = batchAction === 'rm' || batchAction === 'rmi'
+      ? '以下' + label + '将被删除，此操作不可恢复。'
+      : '以下容器将被' + labels[batchAction].replace('容器', '') + '。'
     els.batchList.textContent = ''
     items.forEach(function (item) {
       var li = document.createElement('li')
@@ -2473,7 +2556,7 @@
     els.batchProgress.hidden = true
     els.batchProgressBar.style.width = '0'
     els.batchConfirm.disabled = false
-    els.batchConfirm.textContent = '确认删除'
+    els.batchConfirm.textContent = '确认' + labels[batchAction]
     els.batchModal.hidden = false
   }
 
@@ -2486,6 +2569,10 @@
     els.batchProgress.hidden = true
   }
 
+  function batchVerb(action) {
+    return action === 'stop' ? '停止' : action === 'start' ? '启动' : action === 'restart' ? '重启' : '删除'
+  }
+
   function applyBatchResults(batch, results) {
     var failures = results.filter(function (item) { return !item.ok })
     var failedTargets = failures.map(function (item) { return item.target })
@@ -2494,7 +2581,8 @@
     if (failures.length === 0) {
       state.dockerSelected[batch.kind] = new Set()
       window.setTimeout(closeDockerBatch, 350)
-      showBanner('已删除选中的' + (batch.kind === 'images' ? '镜像' : '容器'))
+      var badge = batch.action === 'stop' ? '已停止选中的容器' : batch.action === 'start' ? '已启动选中的容器' : batch.action === 'restart' ? '已重启选中的容器' : '已删除选中的' + (batch.kind === 'images' ? '镜像' : '容器')
+      showBanner(badge)
       loadDrawerDetails(true)
       return
     }
@@ -2503,9 +2591,9 @@
       return item.target + '：' + item.error + (names ? '（仍在使用：' + names + '）' : '')
     })
     els.batchError.hidden = false
-    els.batchError.textContent = '部分删除失败：\n' + lines.join('\n')
+    els.batchError.textContent = '部分' + batchVerb(batch.action) + '失败：\n' + lines.join('\n')
     els.batchConfirm.disabled = false
-    els.batchConfirm.textContent = '重试删除'
+    els.batchConfirm.textContent = '重试' + batchVerb(batch.action)
     loadDrawerDetails(true)
   }
 
@@ -2520,12 +2608,13 @@
     state.batchItemStart = Date.now()
     var title = item ? item.title : '目标'
     var label = (index + 1) + '/' + total
+    var verb = batchVerb(state.dockerBatch && state.dockerBatch.action)
     function tick() {
       if (!state.batchItemId) return
       var elapsed = Date.now() - state.batchItemStart
       var percent = Math.min(95, Math.max(1, Math.round(elapsed / 25000 * 95)))
       els.batchProgressBar.style.width = percent + '%'
-      els.batchProgressText.textContent = label + ' · ' + percent + '% · 正在删除 ' + title
+      els.batchProgressText.textContent = label + ' · ' + percent + '% · 正在' + verb + ' ' + title
     }
     tick()
     state.batchEstimateTimer = window.setInterval(tick, 250)
@@ -2551,7 +2640,7 @@
         clearBatchEstimate()
         state.batchItemId = ''
         els.batchProgressBar.style.width = '100%'
-        els.batchProgressText.textContent = successes + '/' + total + ' · 100% 删除成功'
+        els.batchProgressText.textContent = successes + '/' + total + ' · 100% ' + batchVerb(state.dockerBatch && state.dockerBatch.action) + '成功'
         state.batchResetAt = Date.now() + 650
       }
       if (done) {
@@ -2586,7 +2675,7 @@
     var batch = state.dockerBatch
     if (!batch || batch.targets.length === 0) return
     els.batchConfirm.disabled = true
-    els.batchConfirm.textContent = '删除中…'
+    els.batchConfirm.textContent = batchVerb(batch.action) + '中…'
     els.batchError.hidden = true
     els.batchProgress.hidden = false
     clearBatchEstimate()
@@ -2601,7 +2690,7 @@
       body: JSON.stringify({
         async: true,
         kind: batch.kind === 'images' ? 'image' : 'container',
-        action: batch.kind === 'images' ? 'rmi' : 'rm',
+        action: batch.action || (batch.kind === 'images' ? 'rmi' : 'rm'),
         targets: batch.targets,
       }),
     }).then(function (response) {
@@ -3680,6 +3769,25 @@
   els.batchModal.addEventListener('click', function (event) {
     if (event.target === els.batchModal) closeDockerBatch()
   })
+  els.newSessionBrowse.addEventListener('click', function () {
+    browseNewSessionPath(String(els.newSessionPath.value || '~').trim() || '~')
+  })
+  els.newSessionHome.addEventListener('click', function () {
+    browseNewSessionPath('~')
+  })
+  els.newSessionDirUp.addEventListener('click', function () {
+    var current = state.newSessionDir
+    if (current && current.parent) browseNewSessionPath(current.parent)
+  })
+  els.newSessionWorkspace.addEventListener('change', function () {
+    if (els.newSessionWorkspace.value !== '__custom') els.newSessionPath.value = els.newSessionWorkspace.value
+  })
+  els.newSessionCreate.addEventListener('click', submitNewSession)
+  els.newSessionCancel.addEventListener('click', closeNewSession)
+  els.newSessionClose.addEventListener('click', closeNewSession)
+  els.newSessionModal.addEventListener('click', function (event) {
+    if (event.target === els.newSessionModal) closeNewSession()
+  })
   els.dockerRunStart.addEventListener('click', submitDockerRun)
   els.dockerRunCancel.addEventListener('click', closeDockerRun)
   els.dockerRunClose.addEventListener('click', closeDockerRun)
@@ -3694,6 +3802,172 @@
   els.dockerClose.addEventListener('click', closeDockerModal)
   els.dockerModal.addEventListener('click', function (event) {
     if (event.target === els.dockerModal) closeDockerModal()
+  })
+
+  function selectNewSessionPath(targetPath) {
+    var path = String(targetPath || '').trim()
+    if (path === '') return
+    els.newSessionPath.value = path
+    var select = els.newSessionWorkspace
+    var exists = Array.prototype.some.call(select.options, function (option) { return option.value === path })
+    if (!exists) {
+      var option = document.createElement('option')
+      option.value = path
+      option.textContent = path
+      select.appendChild(option)
+    }
+    select.value = path
+  }
+
+  function renderNewSessionDirs(data) {
+    state.newSessionDir = data || null
+    els.newSessionBrowser.hidden = false
+    els.newSessionDirPath.textContent = (data && data.path) || ''
+    els.newSessionDirList.innerHTML = ''
+    var dirs = (data && data.dirs) || []
+    dirs.forEach(function (name) {
+      var button = el('button', 'dir-browser-item', '📁 ' + name)
+      button.type = 'button'
+      button.addEventListener('click', function () {
+        browseNewSessionPath(((data && data.path) || '') + '/' + name)
+      })
+      els.newSessionDirList.appendChild(button)
+    })
+    if (dirs.length === 0) els.newSessionDirStatus.textContent = '没有子目录'
+    else els.newSessionDirStatus.textContent = dirs.length + ' 个目录'
+  }
+
+  function browseNewSessionPath(targetPath) {
+    var entry = state.newSessionEntry
+    if (!entry || !entry.id) return
+    els.newSessionBrowser.hidden = false
+    els.newSessionDirStatus.textContent = '正在读取目录…'
+    fetch('api/hosts/' + encodeURIComponent(entry.id) + '/browse?path=' + encodeURIComponent(targetPath || '~'), {
+      cache: 'no-store',
+      headers: { accept: 'application/json' },
+    }).then(function (response) {
+      return response.json().then(function (body) { return { ok: response.ok, body: body } })
+    }).then(function (result) {
+      if (!result.ok || !result.body || result.body.ok !== true) throw new Error((result.body && result.body.error) || '读取目录失败')
+      selectNewSessionPath(result.body.path)
+      renderNewSessionDirs(result.body)
+    }).catch(function (error) {
+      els.newSessionDirStatus.textContent = (error && error.message) || String(error)
+    })
+  }
+
+  function applyWorkspaceOptions(host, workspaces) {
+    var list = Array.isArray(workspaces) ? workspaces.slice() : []
+    var q = String(host || '').toLowerCase()
+    var matched = q === '' ? [] : list.filter(function (item) {
+      return (String(item.path || '') + ' ' + String(item.title || '')).toLowerCase().indexOf(q) >= 0
+    })
+    var use = matched.length > 0 ? matched : list
+    els.newSessionWorkspace.innerHTML = ''
+    use.forEach(function (item) {
+      var option = document.createElement('option')
+      option.value = item.path
+      option.textContent = (item.title || item.path) + ' — ' + item.path
+      els.newSessionWorkspace.appendChild(option)
+    })
+    var custom = document.createElement('option')
+    custom.value = '__custom'
+    custom.textContent = '手动输入目录'
+    els.newSessionWorkspace.appendChild(custom)
+    var current = String(els.newSessionPath.value || '')
+    var exists = use.some(function (item) { return item.path === current })
+    els.newSessionWorkspace.value = exists ? current : '__custom'
+    if (!exists) els.newSessionPath.value = current
+  }
+
+  function openNewSession(entry) {
+    if (window.parent !== window) {
+      window.parent.postMessage({
+        type: 'dsh-server-monitor:open-new-session',
+        server: { id: entry.id, name: entry.name, host: entry.host, platform: entry.platform },
+      }, '*')
+      return
+    }
+    showBanner('请在 DSH 中打开资源监控面板后新建会话')
+  }
+
+  function closeNewSession() {
+    state.newSessionEntry = null
+    els.newSessionModal.hidden = true
+  }
+
+  function submitNewSession() {
+    var selected = els.newSessionWorkspace.value
+    var path = selected === '__custom' ? String(els.newSessionPath.value || '').trim() : String(selected || '').trim()
+    var name = String(els.newSessionName.value || '').trim()
+    if (path === '') {
+      els.newSessionError.hidden = false
+      els.newSessionError.textContent = '请选择工作区目录'
+      return
+    }
+    if (/Windows/i.test(navigator.userAgent) && path.startsWith('/')) {
+      els.newSessionError.hidden = false
+      els.newSessionError.textContent = 'DSH 工作区必须是本机绝对路径（例如 C:\\...）。远程路径 /... 不能直接作为工作区，请选择该服务器的本地镜像目录。'
+      return
+    }
+    if (window.parent === window) {
+      els.newSessionError.hidden = false
+      els.newSessionError.textContent = '当前页面不在 DSH 中，无法创建会话'
+      return
+    }
+    var requestId = 'ns-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2)
+    state.newSessionRequestId = requestId
+    els.newSessionCreate.disabled = true
+    els.newSessionCreate.textContent = '创建中…'
+    els.newSessionError.hidden = true
+    window.parent.postMessage({ type: 'dsh-server-monitor:new-session', requestId: requestId, path: path, name: name }, '*')
+    if (state.newSessionTimer) window.clearTimeout(state.newSessionTimer)
+    state.newSessionTimer = window.setTimeout(function () {
+      if (state.newSessionRequestId !== requestId) return
+      state.newSessionRequestId = ''
+      els.newSessionCreate.disabled = false
+      els.newSessionCreate.textContent = '重试创建'
+      els.newSessionError.hidden = false
+      els.newSessionError.textContent = '创建会话超时，请重试'
+    }, 15000)
+  }
+
+  window.addEventListener('message', function (event) {
+    var data = event && event.data
+    if (data && data.type === 'dsh-server-monitor:new-session-unavailable') {
+      showBanner(data.error || '当前 DSH 版本不支持新建会话')
+      return
+    }
+    if (data && data.type === 'dsh-server-monitor:browse-result' && data.requestId === state.newSessionBrowseId) {
+      state.newSessionBrowseId = ''
+      els.newSessionBrowse.disabled = false
+      if (data.ok && data.path) {
+        els.newSessionPath.value = data.path
+        els.newSessionWorkspace.value = '__custom'
+      } else if (data.error) {
+        els.newSessionError.hidden = false
+        els.newSessionError.textContent = data.error
+      }
+      return
+    }
+    if (data && data.type === 'dsh-server-monitor:list-workspaces-result' && data.requestId === state.newSessionListId) {
+      if (data.ok) applyWorkspaceOptions(state.newSessionHost, data.workspaces)
+      return
+    }
+    if (!data || data.type !== 'dsh-server-monitor:new-session-result') return
+    if (!state.newSessionRequestId || data.requestId !== state.newSessionRequestId) return
+    state.newSessionRequestId = ''
+    if (state.newSessionTimer) window.clearTimeout(state.newSessionTimer)
+    state.newSessionTimer = 0
+    if (!data.ok) {
+      els.newSessionCreate.disabled = false
+      els.newSessionCreate.textContent = '重试创建'
+      els.newSessionError.hidden = false
+      els.newSessionError.textContent = data.error || '创建会话失败'
+      return
+    }
+    closeNewSession()
+    showBanner('已创建会话' + (data.sessionId ? '：' + data.sessionId : ''))
   })
 
   function openKillModal(process) {
@@ -3772,7 +4046,8 @@
   document.addEventListener('keydown', function (event) {
     if (event.key === 'Escape') {
       closeAllSelects()
-      if (!els.dockerRunModal.hidden) closeDockerRun()
+      if (!els.newSessionModal.hidden) closeNewSession()
+      else if (!els.dockerRunModal.hidden) closeDockerRun()
       else if (!els.batchModal.hidden) closeDockerBatch()
       else if (!els.dockerModal.hidden) closeDockerModal()
       else if (!els.killModal.hidden) closeKillModal()
