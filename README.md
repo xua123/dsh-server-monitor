@@ -12,8 +12,9 @@ A server resource monitor for [DeepSeek Harness](https://github.com/deepseek-ai/
 - **Accelerators** — per-card utilization, memory, temperature and power for NVIDIA GPU, Huawei Ascend NPU and Hygon DCU.
 - **Processes** — sortable process table, process search, and confirmed `SIGTERM` termination with a `SIGKILL` fallback.
 - **Deleted servers** — expand the list below the dashboard to restore a server or permanently remove its Host block from the SSH config.
-- **Docker** — image and container lists, start/stop/restart/delete, multi-select batch deletion with progress, startup parameters, and an image-to-container dependency tree.
-- **Server management** — hide or restore servers, permanently remove a Host block from the SSH config, and sync newly added servers into `~/.ssh/config`.
+- **Docker** — image and container lists, keyword search, start/stop/restart/delete, multi-select batch start/stop/restart/delete with progress, startup parameters, an image-to-container dependency tree, and starting containers from an image with template fields or a custom `docker run` command.
+- **Server sessions** — create a DSH session from a server card, browse remote directories, and map remote paths to `dsh-remote` compatible workspace mirrors.
+- **Server management** — hide or restore servers, permanently remove a Host block from the SSH config, sync newly added servers into `~/.ssh/config`, and create a session for a server.
 - **Two scopes** — a global server panel and a session-scoped server tab that follows the current workspace.
 - **Read-only collection** — resource samples use read-only commands; credentials stay on the local machine.
 
@@ -69,6 +70,10 @@ Open the **Resource Monitor** tab in a conversation. The tab reads the session w
 - **Images** — delete an image; when deletion is blocked, list the containers still using it; inspect the image-to-container dependency tree.
 - **Servers** — hide a server from the dashboard or restore it; permanently delete its Host block from the SSH config after a second confirmation. Newly added servers are appended to the SSH config with a backup.
 
+## Server sessions
+
+Each server card has a **New session** action. The dialog can browse the target server's directories, jump to the home directory, and create a workspace/session. Remote paths are stored as `dsh-remote` compatible mirrors under `~/.dsh/remote-workspaces/<host>-<user>-<port>/`.
+
 ## Resource coverage
 
 | Area | Data |
@@ -101,9 +106,9 @@ Process termination and Docker mutations require the page token and a confirmati
 - Image deletion reports the containers that still reference the image.
 - Running containers must be stopped before they can be deleted.
 
-### Container details
+### Docker search and batch actions
 
-![Container details](docs/preview-docker.png)
+![Docker search and batch actions](docs/preview-docker.png)
 
 ## Security and privacy
 
