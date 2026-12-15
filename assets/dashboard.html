@@ -482,6 +482,11 @@
   }
 
   /* Drawer */
+  body.detail-only .top, body.detail-only main, body.detail-only footer { display: none !important; }
+  body.detail-only { overflow: hidden; }
+  body.detail-only .drawer-backdrop { background: var(--bg); backdrop-filter: none; }
+  body.detail-only .drawer { width: 100%; max-width: none; border-left: 0; box-shadow: none; }
+  body.detail-only #drawer-close { display: none; }
   .drawer-backdrop[hidden] { display: none; }
   .drawer-backdrop {
     position: fixed; inset: 0; z-index: 70;
@@ -502,6 +507,8 @@
   .drawer-title { margin: 0; font-size: 15px; font-weight: 650; display: flex; align-items: center; gap: 8px; }
   .drawer-sub { margin: 2px 0 0; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .drawer-tools { display: flex; align-items: center; gap: 8px; }
+  .right-panel-toggle { padding: 5px 9px; border-radius: 7px; border: 1px solid var(--border); background: var(--bg-soft); color: var(--text-2); font-size: 11px; cursor: pointer; }
+  .right-panel-toggle.active { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
   .toggle-pill {
     display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 10px;
     border-radius: 8px; border: 1px solid var(--border); background: var(--bg-soft);
@@ -793,14 +800,24 @@
   <div class="modal" id="alias-modal" hidden>
     <div class="modal-panel" style="width:min(440px,100%)" role="dialog" aria-modal="true" aria-labelledby="alias-title">
       <div class="modal-head">
-        <h2 id="alias-title">自定义服务器名称</h2>
+        <h2 id="alias-title">服务器连接设置</h2>
         <button class="icon-btn" id="alias-close" type="button" aria-label="关闭">×</button>
       </div>
       <div class="modal-body">
         <form id="alias-form" class="form-grid" autocomplete="off">
           <input type="hidden" name="id">
-          <label class="full">IP / 连接地址（不可调整）
-            <input name="ipReadonly" class="readonly-field" type="text" readonly disabled>
+          <input type="hidden" name="kind">
+          <label class="full">IP / 主机名
+            <input name="host" type="text" placeholder="例如：192.0.2.45">
+          </label>
+          <label>SSH 端口
+            <input name="port" type="number" min="1" max="65535" placeholder="22">
+          </label>
+          <label>SSH 用户名
+            <input name="username" type="text" placeholder="例如：root">
+          </label>
+          <label class="full">SSH 密码（留空表示不修改）
+            <input name="password" type="password" autocomplete="new-password" placeholder="修改密码后会自动重连">
           </label>
           <label class="full">自定义名称（留空则恢复默认名称）
             <input name="name" maxlength="80" placeholder="例如：A100 训练节点-01">
@@ -993,6 +1010,8 @@
           <p class="drawer-sub" id="drawer-sub">—</p>
         </div>
         <div class="drawer-tools">
+          <button class="right-panel-toggle" id="remote-terminal-btn" type="button">远程终端</button>
+          <button class="right-panel-toggle" id="remote-files-btn" type="button">远程文件夹</button>
           <label class="toggle-pill" title="每 3 秒自动刷新进程与显存占用">
             <input type="checkbox" id="drawer-auto" checked>
             自动刷新
@@ -1024,6 +1043,29 @@
   var initialHostFilter = String(params.get('host') || '').trim()
   var workspaceSession = String(params.get('session') || '').trim()
   var workspacePath = String(params.get('path') || '').trim()
+  var detailOnly = params.get('detail') === '1'
+  if (detailOnly) document.body.classList.add('detail-only')
+  var RIGHT_TERMINAL_KEY = 'dsh-server-monitor:right-terminal'
+  var RIGHT_FILES_KEY = 'dsh-server-monitor:right-files'
+  function rightPanelEnabled(panel) {
+    try { return localStorage.getItem(panel === 'terminal' ? RIGHT_TERMINAL_KEY : RIGHT_FILES_KEY) === '1' } catch (e) { return false }
+  }
+  function setRightPanelPreference(panel, enabled) {
+    var key = panel === 'terminal' ? RIGHT_TERMINAL_KEY : RIGHT_FILES_KEY
+    try {
+      if (enabled) localStorage.setItem(key, '1')
+      else localStorage.removeItem(key)
+    } catch (e) {}
+    syncRightPanelButtons()
+    if (window.parent !== window) window.parent.postMessage({ type: 'dsh-server-monitor:right-panel', panel: panel, enabled: enabled }, '*')
+  }
+  function syncRightPanelButtons() {
+    if (!els.rightTerminalToggle || !els.rightFilesToggle) return
+    els.rightTerminalToggle.hidden = !detailOnly
+    els.rightFilesToggle.hidden = !detailOnly
+    els.rightTerminalToggle.classList.toggle('active', rightPanelEnabled('terminal'))
+    els.rightFilesToggle.classList.toggle('active', rightPanelEnabled('files'))
+  }
   var wsKey = String(params.get('ws') || 'default').trim() || 'default'
   var wsStorageKey = 'dsh-server-monitor:ws:' + wsKey
 
@@ -1175,6 +1217,8 @@
     drawerAuto: document.getElementById('drawer-auto'),
     drawerCopy: document.getElementById('drawer-copy'),
     drawerRefresh: document.getElementById('drawer-refresh'),
+    remoteTerminalBtn: document.getElementById('remote-terminal-btn'),
+    remoteFilesBtn: document.getElementById('remote-files-btn'),
     drawerClose: document.getElementById('drawer-close'),
     drawerBody: document.getElementById('drawer-body'),
     tabCountTop: document.getElementById('tab-count-top'),
@@ -2013,7 +2057,7 @@
       parts.push('已移除 ' + data.summary.hiddenRemoved + ' 台')
     }
     parts.push(state.interval > 0 ? '每 ' + Math.round(state.interval / 1000) + ' 秒刷新' : '手动刷新')
-    parts.push('更新于 ' + fmtRelative(state.lastUpdate))
+    parts.push('<span id="summary-updated">更新于 ' + fmtRelative(state.lastUpdate) + '</span>')
     els.summary.innerHTML = parts.join(' · ')
     els.summary.title = '数据来源：' + (data.sources ? (data.sources.sshConfigFile || '') : '')
 
@@ -2865,10 +2909,65 @@
     }, '没有停止的容器。')
   }
 
+  function buildSparklineSvg(points, accessor, color, maxFixed) {
+    var vals = points.map(accessor).filter(function (v) { return typeof v === 'number' && isFinite(v) })
+    if (vals.length < 2) return null
+    var w = 240
+    var h = 44
+    var min = 0
+    var max = maxFixed || Math.max.apply(null, vals) || 1
+    if (max <= min) max = 1
+    var coords = vals.map(function (v, i) {
+      var x = (i / (vals.length - 1)) * w
+      var y = h - 4 - ((Math.min(max, Math.max(min, v)) - min) / (max - min)) * (h - 8)
+      return x.toFixed(1) + ',' + y.toFixed(1)
+    })
+    var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h)
+    svg.setAttribute('width', '100%')
+    svg.setAttribute('height', String(h))
+    svg.style.display = 'block'
+    var poly = document.createElementNS('http://www.w3.org/2000/svg', 'polyline')
+    poly.setAttribute('fill', 'none')
+    poly.setAttribute('stroke', color)
+    poly.setAttribute('stroke-width', '1.8')
+    poly.setAttribute('stroke-linecap', 'round')
+    poly.setAttribute('stroke-linejoin', 'round')
+    poly.setAttribute('points', coords.join(' '))
+    svg.appendChild(poly)
+    return svg
+  }
+
   function renderHwDetails(entry, data) {
     var cards = (data && data.accelerators) || (entry && entry.gpus) || []
     var mounts = (entry && entry.disk && entry.disk.mounts) || []
+    var history = (entry && Array.isArray(entry.history)) ? entry.history : []
     var grid = el('div', 'hw-grid')
+
+    if (history.length >= 2) {
+      var trendBox = el('div', 'hw-box')
+      trendBox.appendChild(el('h4', '', '近期资源趋势（最近 ' + history.length + ' 次采样）'))
+      var specs = [
+        { label: 'CPU', fn: function (p) { return p.cpu }, color: '#3b82f6', max: 100, fmt: function (v) { return fmtPct(v) } },
+        { label: '内存', fn: function (p) { return p.mem }, color: '#10b981', max: 100, fmt: function (v) { return fmtPct(v) } },
+        { label: '算力卡', fn: function (p) { return p.gpu }, color: '#8b5cf6', max: 100, fmt: function (v) { return fmtPct(v) } },
+        { label: '网络下行', fn: function (p) { return p.rxBps }, color: '#f59e0b', max: 0, fmt: function (v) { return fmtRate(v) } },
+      ]
+      specs.forEach(function (spec) {
+        var svg = buildSparklineSvg(history, spec.fn, spec.color, spec.max)
+        if (!svg) return
+        var vals = history.map(spec.fn).filter(function (v) { return typeof v === 'number' && isFinite(v) })
+        var latest = vals.length ? vals[vals.length - 1] : null
+        var row = el('div', 'acc-subbar')
+        var head = el('div', 'acc-subhead')
+        head.appendChild(el('span', 'lbl', spec.label))
+        head.appendChild(el('span', 'val', latest === null ? '—' : spec.fmt(latest)))
+        row.appendChild(head)
+        row.appendChild(svg)
+        trendBox.appendChild(row)
+      })
+      grid.appendChild(trendBox)
+    }
 
     var diskBox = el('div', 'hw-box')
     diskBox.appendChild(el('h4', '', '磁盘挂载分区（' + mounts.length + '）'))
@@ -3008,10 +3107,22 @@
 
   function openAliasModal(entry) {
     els.aliasForm.elements.id.value = entry.id
+    els.aliasForm.elements.kind.value = entry.kind || ''
     var ipText = entry.kind === 'local'
       ? ('本机 · ' + (entry.hostname || entry.host || 'localhost'))
       : ((entry.username ? entry.username + '@' : '') + (entry.host || '') + (entry.port ? ':' + entry.port : ''))
-    els.aliasForm.elements.ipReadonly.value = ipText
+    els.aliasForm.elements.host.value = entry.host || ''
+    els.aliasForm.elements.port.value = entry.port || 22
+    els.aliasForm.elements.username.value = entry.username || ''
+    els.aliasForm.elements.password.value = ''
+    var isLocal = entry.kind === 'local'
+    ;['host', 'port', 'username', 'password'].forEach(function (name) {
+      var input = els.aliasForm.elements[name]
+      if (!input) return
+      input.disabled = isLocal
+      var label = input.closest('label')
+      if (label) label.hidden = isLocal
+    })
     els.aliasForm.elements.name.value = entry.name || ''
     els.aliasForm.elements.tags.value = (entry.tags || []).join(', ')
     setAliasMsg('', '')
@@ -3035,12 +3146,26 @@
       return
     }
     var id = String(els.aliasForm.elements.id.value || '')
+    var host = String(els.aliasForm.elements.host.value || '').trim()
+    var port = Number(els.aliasForm.elements.port.value) || 22
+    var username = String(els.aliasForm.elements.username.value || '').trim()
+    var password = String(els.aliasForm.elements.password.value || '')
     var name = String(els.aliasForm.elements.name.value || '').trim()
     var tags = String(els.aliasForm.elements.tags.value || '').trim()
     var submit = els.aliasForm.querySelector('button[type="submit"]')
     if (submit) submit.disabled = true
     setAliasMsg('保存中…', '')
-    Promise.all([
+    var kind = String(els.aliasForm.elements.kind.value || '')
+    var connection = kind === 'local'
+      ? Promise.resolve({ r: { ok: true }, p: { ok: true } })
+      : fetch('api/hosts/' + encodeURIComponent(id) + '/connection', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-monitor-token': writeToken },
+        body: JSON.stringify({ host: host, port: port, username: username, password: password }),
+      }).then(function (r) { return r.json().then(function (p) { return { r: r, p: p } }) })
+    connection.then(function (result) {
+      if (!result.r.ok || !result.p.ok) throw new Error(result.p.error || '保存连接设置失败')
+      return Promise.all([
       fetch('api/aliases', {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-monitor-token': writeToken },
@@ -3051,11 +3176,12 @@
         headers: { 'content-type': 'application/json', 'x-monitor-token': writeToken },
         body: JSON.stringify({ id: id, tags: tags }),
       }).then(function (r) { return r.json().then(function (p) { return { r: r, p: p } }) }),
-    ]).then(function (results) {
-      if (!results[0].r.ok || !results[0].p.ok) throw new Error(results[0].p.error || '保存名称失败')
-      if (!results[1].r.ok || !results[1].p.ok) throw new Error(results[1].p.error || '保存标签失败')
-      closeAliasModal()
-      load(true)
+      ]).then(function (results) {
+        if (!results[0].r.ok || !results[0].p.ok) throw new Error(results[0].p.error || '保存名称失败')
+        if (!results[1].r.ok || !results[1].p.ok) throw new Error(results[1].p.error || '保存标签失败')
+        closeAliasModal()
+        load(true)
+      })
     }).catch(function (error) {
       setAliasMsg((error && error.message) || String(error), 'error')
     }).finally(function () {
@@ -3410,6 +3536,75 @@
     state.timer = window.setTimeout(function () { load(false) }, delay)
   }
 
+  function openDetailForWorkspace() {
+    syncRightPanelButtons()
+    if (!detailOnly || state.drawerHostId || !state.data) return
+    var wanted = String(params.get('host') || '').trim().toLowerCase()
+    var candidates = (state.data.remotes || []).slice()
+    if (state.data.local) candidates.unshift(state.data.local)
+    var entry = null
+    if (wanted !== '') {
+      entry = candidates.find(function (item) {
+        return String(item.id || '').toLowerCase() === wanted
+          || String(item.host || '').toLowerCase() === wanted
+          || String(item.name || '').toLowerCase() === wanted
+      }) || null
+    }
+    if (!entry) entry = candidates.find(function (item) { return item.status !== 'offline' }) || candidates[0] || null
+    if (entry) openDrawer(entry)
+  }
+
+  function applySnapshot(data) {
+    if (!data || data.ok !== true) return false
+    state.data = data
+    state.error = null
+    state.lastUpdate = Date.now()
+    state.pending = (data.remotes || []).some(function (entry) { return entry.status === 'connecting' })
+    if (!state.pending) state.quickRetries = 0
+    showBanner(null)
+    render()
+    openDetailForWorkspace()
+    return true
+  }
+
+  function disconnectEvents() {
+    if (state.sse) {
+      try { state.sse.close() } catch (e) {}
+      state.sse = null
+    }
+    state.sseDelivering = false
+  }
+
+  function connectEvents() {
+    if (typeof window.EventSource !== 'function' || document.hidden || state.interval <= 0) {
+      disconnectEvents()
+      return
+    }
+    var url = 'api/events'
+    if (isWorkspaceScope && !state.wsShowAll && state.wsBoundHost) {
+      url += '?host=' + encodeURIComponent(state.wsBoundHost)
+    }
+    if (state.sse && state.sseUrl === url && state.sse.readyState !== 2) return
+    disconnectEvents()
+    try {
+      var es = new window.EventSource(url)
+      state.sse = es
+      state.sseUrl = url
+      es.addEventListener('snapshot', function (event) {
+        // Only an event that actually arrived proves the stream is not being
+        // buffered by a proxy; until then keep the quick-retry polling.
+        if (state.sse === es) state.sseDelivering = true
+        try {
+          var data = JSON.parse(event.data)
+          applySnapshot(data)
+        } catch (e) {}
+      })
+      es.onerror = function () {
+        if (es.readyState === 2) disconnectEvents()
+      }
+    } catch (e) {}
+  }
+
   function load(force) {
     if (state.busy) return
     setBusy(true)
@@ -3424,13 +3619,8 @@
         return response.json()
       })
       .then(function (data) {
-        if (!data || data.ok !== true) throw new Error((data && data.error) || '采集服务返回了无效数据')
-        state.data = data
-        state.error = null
-        state.lastUpdate = Date.now()
-        state.pending = (data.remotes || []).some(function (entry) { return entry.status === 'connecting' })
-        showBanner(null)
-        render()
+        if (!applySnapshot(data)) throw new Error((data && data.error) || '采集服务返回了无效数据')
+        connectEvents()
       })
       .catch(function (error) {
         state.error = (error && error.message) || String(error)
@@ -3440,9 +3630,10 @@
       })
       .finally(function () {
         setBusy(false)
-        // Slow NPU/DCU hosts return as "connecting" after waitMs. Retry soon
-        // instead of leaving them pending for the whole refresh interval.
-        if (state.pending && state.interval > 0 && state.quickRetries < 8) {
+        // When SSE is active, the host pushes updates immediately as slow nodes finish;
+        // only fall back to fast 2.5s polling if SSE is unavailable.
+        var sseActive = Boolean(state.sse && state.sse.readyState === 1 && state.sseDelivering)
+        if (state.pending && !sseActive && state.interval > 0 && state.quickRetries < 8) {
           state.quickRetries += 1
           schedule(2500)
         } else {
@@ -3454,9 +3645,9 @@
 
   function tick() {
     if (!state.lastUpdate) return
-    var summary = els.summary
-    if (summary && summary.innerHTML) {
-      summary.innerHTML = summary.innerHTML.replace(/更新于 [^<·]+$/, '更新于 ' + fmtRelative(state.lastUpdate))
+    var updated = document.getElementById('summary-updated')
+    if (updated) {
+      updated.textContent = '更新于 ' + fmtRelative(state.lastUpdate)
     }
     var stamps = document.querySelectorAll('[data-stamp]')
     for (var i = 0; i < stamps.length; i += 1) {
@@ -3494,6 +3685,14 @@
   els.targetCancelEdit.addEventListener('click', resetTargetEdit)
 
   els.drawerClose.addEventListener('click', closeDrawer)
+  function openRemotePanel(panel) {
+    if (!state.drawerHostId || window.parent === window) return
+    window.parent.postMessage({ type: 'dsh-server-monitor:remote-panel', panel: panel, hostId: state.drawerHostId, session: workspaceSession }, '*')
+  }
+  if (els.remoteTerminalBtn) els.remoteTerminalBtn.addEventListener('click', function () { openRemotePanel('terminal') })
+  if (els.remoteFilesBtn) els.remoteFilesBtn.addEventListener('click', function () { openRemotePanel('files') })
+  if (els.rightTerminalToggle) els.rightTerminalToggle.addEventListener('click', function () { setRightPanelPreference('terminal', !rightPanelEnabled('terminal')) })
+  if (els.rightFilesToggle) els.rightFilesToggle.addEventListener('click', function () { setRightPanelPreference('files', !rightPanelEnabled('files')) })
   els.drawerCopy.addEventListener('click', copyDrawerSummary)
   els.drawerBackdrop.addEventListener('click', function (event) {
     if (event.target === els.drawerBackdrop) closeDrawer()
@@ -3519,6 +3718,7 @@
     syncIntervalControls()
     render()
     schedule()
+    connectEvents()
   }
 
   function syncIntervalControls() {
@@ -3952,6 +4152,10 @@
       showBanner(data.error || '当前 DSH 版本不支持新建会话')
       return
     }
+    if (data && data.type === 'dsh-server-monitor:remote-panel-error') {
+      showBanner(data.error || '无法打开远程面板')
+      return
+    }
     if (data && data.type === 'dsh-server-monitor:browse-result' && data.requestId === state.newSessionBrowseId) {
       state.newSessionBrowseId = ''
       els.newSessionBrowse.disabled = false
@@ -4089,7 +4293,12 @@
   })
 
   document.addEventListener('visibilitychange', function () {
-    if (!document.hidden) load(false)
+    if (document.hidden) {
+      window.clearTimeout(state.timer)
+      disconnectEvents()
+    } else {
+      load(false)
+    }
   })
 
   var stored = null

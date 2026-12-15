@@ -10,10 +10,19 @@ import {
   parseNpuSmi,
   parseNvidiaApps,
 } from '../lib/gpu.js'
-import { friendlyProcName, parseProcInfo } from '../lib/collect-remote.js'
+import {
+  computeCpuDelta,
+  friendlyProcName,
+  parseContainerInfo,
+  parseNetDev,
+  parseProcInfo,
+  parseRemoteDetails,
+  parseRemoteSnapshot,
+} from '../lib/collect-remote.js'
 import { parseDockerSection, summarizeDockerInspect } from '../lib/docker.js'
 import { parsePsOutput } from '../lib/processes.js'
-import { parseContainerInfo, parseNetDev, parseRemoteDetails, parseRemoteSnapshot } from '../lib/collect-remote.js'
+import { readSshConfigTargets } from '../lib/machines.js'
+import { readJsonFile, writeJsonFile } from '../lib/util.js'
 import { loadHostPrefs, loadTargetAliases, setHostPrefs, setTargetAlias } from '../lib/manual-targets.js'
 
 test('parseGpuCsv parses full NVIDIA output and maps compute capability', () => {
@@ -248,4 +257,62 @@ test('summarizeDockerInspect extracts ports, networks and mounts', () => {
   assert.equal(summary.networkMode, 'bridge')
   assert.deepEqual(summary.ports, ['8080->80/tcp'])
   assert.equal(summary.mounts[0].source, '/data')
+})
+
+test('parseRemoteSnapshot supports single-read cpuRaw and computeCpuDelta', () => {
+  const firstOut = [
+    '@@HOST', 'ai-node-02',
+    '@@CPU1', 'cpu  100 0 50 850 0 0 0 0',
+    '@@MEM', 'MemTotal: 1000000 kB\nMemAvailable: 500000 kB',
+  ].join('\n')
+  const secondOut = [
+    '@@HOST', 'ai-node-02',
+    '@@CPU1', 'cpu  200 0 100 1050 0 0 0 0',
+    '@@MEM', 'MemTotal: 1000000 kB\nMemAvailable: 500000 kB',
+  ].join('\n')
+  const snap1 = parseRemoteSnapshot(firstOut, 10)
+  const snap2 = parseRemoteSnapshot(secondOut, 10)
+  assert.equal(snap1.cpu.usage, null)
+  assert.ok(snap1.cpuRaw && snap2.cpuRaw)
+  assert.equal(computeCpuDelta(snap1.cpuRaw, snap2.cpuRaw), 42.9)
+})
+
+test('parseRemoteDetails enriches accelerator processes from inline @@PID section', () => {
+  const detailsOut = [
+    '@@PS', ' 3333 aiuser 99.5 18.2 1048576 R python3 -m vllm',
+    '@@GPU', '0, NVIDIA H100, 90, 40960, 81920, 9.0, 62, 350, GPU-h100',
+    '@@GPU_PROC', 'GPU-h100, 3333, python3, 40960',
+    '@@DOCKER', 'OK', '::IMAGES_END', 'c1234567890ab\tvllm-srv\tvllm:latest\tUp 2 hours\t\t', '::RUNNING_END',
+    '@@PID 3333',
+    'unit=',
+    'container=c1234567890ab',
+    'comm=python3',
+    'args=python3 -m vllm.entrypoints.openai.api_server',
+  ].join('\n')
+  const details = parseRemoteDetails(detailsOut)
+  assert.equal(details.acceleratorProcesses.length, 1)
+  assert.equal(details.acceleratorProcesses[0].serviceName, 'vllm')
+  assert.equal(details.acceleratorProcesses[0].containerName, 'vllm-srv')
+})
+
+test('readJsonFile and readSshConfigTargets cache by mtime and invalidate on write', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-cache-test-'))
+  try {
+    const jsonPath = path.join(tmpDir, 'prefs.json')
+    assert.equal(writeJsonFile(jsonPath, { count: 1 }), true)
+    assert.deepEqual(readJsonFile(jsonPath), { count: 1 })
+    assert.equal(writeJsonFile(jsonPath, { count: 2 }), true)
+    assert.deepEqual(readJsonFile(jsonPath), { count: 2 })
+
+    const sshCfg = path.join(tmpDir, 'config')
+    fs.writeFileSync(sshCfg, 'Host box1\n  HostName 10.0.0.1\n  User alice\n', 'utf8')
+    const t1 = readSshConfigTargets(sshCfg)
+    assert.equal(t1.length, 1)
+    assert.equal(t1[0].host, '10.0.0.1')
+    fs.writeFileSync(sshCfg, 'Host box1\n  HostName 10.0.0.1\n  User alice\n\nHost box2\n  HostName 10.0.0.2\n  User bob\n', 'utf8')
+    const t2 = readSshConfigTargets(sshCfg)
+    assert.equal(t2.length, 2)
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true })
+  }
 })
