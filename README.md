@@ -6,6 +6,8 @@ A server resource monitor, remote workspace and container operations toolkit for
 
 ![Resource monitor dashboard](docs/preview.png)
 
+> All screenshots use simulated hosts and placeholder data (`192.0.2.x`, `edge-node-*`) and contain no real server names, addresses, credentials or customer information.
+
 ## Features
 
 - **Host resources** — CPU, memory, swap, disk mounts, network throughput, load average, uptime and SSH latency.
