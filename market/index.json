@@ -1,8 +1,8 @@
 {
   "format": 1,
   "title": {
-    "en": "DSH Resource Monitor Index",
-    "zh": "DSH 服务器资源监控索引"
+    "en": "DSH Server Assistant Index",
+    "zh": "DSH 服务器助手索引"
   },
   "description": {
     "en": "Server monitoring, remote terminal/files and container tools for DeepSeek Harness.",
@@ -66,8 +66,8 @@
     {
       "name": "dsh-server-monitor",
       "title": {
-        "en": "Resource Monitor",
-        "zh": "服务器资源监控"
+        "en": "Server Assistant",
+        "zh": "服务器助手"
       },
       "description": {
         "en": "Monitor local and SSH servers with CPU, memory, disk, GPU/NPU/DCU, processes and Docker, and open a session-bound remote terminal, remote folder, container terminal and container folder in the right sidebar.",
