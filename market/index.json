@@ -1,12 +1,12 @@
 {
   "format": 1,
   "title": {
-    "en": "DSH Resource Monitor Index",
+    "en": "DSH Server Monitor Index",
     "zh": "DSH 服务器资源监控索引"
   },
   "description": {
-    "en": "Server and accelerator monitoring bundles for DeepSeek Harness.",
-    "zh": "DeepSeek Harness 的服务器与算力资源监控插件索引。"
+    "en": "Server monitoring, remote terminal/files and container tools for DeepSeek Harness.",
+    "zh": "DeepSeek Harness 的服务器监控、远程终端/文件和容器工具。"
   },
   "metadata": {
     "categories": {
@@ -41,6 +41,24 @@
           "en": "DCU",
           "zh": "DCU"
         }
+      },
+      "docker": {
+        "title": {
+          "en": "Docker",
+          "zh": "Docker"
+        }
+      },
+      "terminal": {
+        "title": {
+          "en": "Terminal",
+          "zh": "终端"
+        }
+      },
+      "files": {
+        "title": {
+          "en": "Files",
+          "zh": "文件"
+        }
       }
     }
   },
@@ -48,12 +66,12 @@
     {
       "name": "dsh-server-monitor",
       "title": {
-        "en": "Resource Monitor",
-        "zh": "服务器资源监控"
+        "en": "Server Monitor & Remote Workspace",
+        "zh": "服务器资源监控与远程工作区"
       },
       "description": {
-        "en": "Global and per-session CPU, memory, disk, GPU/NPU/DCU, power and process monitoring for local and SSH servers.",
-        "zh": "全局与会话级的本机/SSH 服务器资源监控：CPU、内存、磁盘、GPU/NPU/DCU、功耗与进程。"
+        "en": "Monitor local and SSH servers with CPU, memory, disk, GPU/NPU/DCU, processes and Docker, and open a session-bound remote terminal, remote folder, container terminal and container folder in the right sidebar.",
+        "zh": "监控本机和 SSH 服务器的 CPU、内存、磁盘、GPU/NPU/DCU、进程与 Docker，并在右侧栏打开会话绑定的远程终端、远程文件夹、容器终端和容器文件夹。"
       },
       "icon": "https://raw.githubusercontent.com/xua123/dsh-server-monitor/main/icon.svg",
       "author": "xua123",
@@ -70,19 +88,26 @@
           "ssh",
           "gpu",
           "npu",
-          "dcu"
+          "dcu",
+          "docker",
+          "terminal",
+          "files",
+          "containers"
         ],
         "labels": [
           "ssh",
           "gpu",
           "npu",
-          "dcu"
+          "dcu",
+          "docker",
+          "terminal",
+          "files"
         ]
       },
       "versions": [
         {
-          "version": "0.2.15",
-          "publishTimestamp": 1797301349,
+          "version": "0.2.16",
+          "publishTimestamp": 1797353383,
           "source": {
             "type": "npm"
           },

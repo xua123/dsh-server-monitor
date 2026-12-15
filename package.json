@@ -1,7 +1,7 @@
 {
   "name": "dsh-server-monitor",
-  "version": "0.2.15",
-  "description": "Server resource dashboard for DeepSeek Harness: live CPU / memory / disk / GPU / NPU / DCU usage, top processes and accelerator VRAM processes for the local host and servers from the local ~/.ssh/config.",
+  "version": "0.2.16",
+  "description": "Server resource monitor and remote workspace for DeepSeek Harness: CPU / memory / disk / GPU / NPU / DCU metrics, processes, Docker, right-sidebar remote terminal/files, and container terminal/folder access.",
   "icon": "icon.svg",
   "author": "xua123",
   "repository": {
@@ -37,7 +37,11 @@
     "monitor",
     "ssh",
     "server",
-    "resources"
+    "resources",
+    "remote-terminal",
+    "remote-files",
+    "docker",
+    "containers"
   ],
   "license": "MIT",
   "engines": {

@@ -2876,6 +2876,18 @@
       left.appendChild(el('div', 'docker-name', container.name || container.shortId))
       head.appendChild(left)
       var actions = el('span', 'docker-actions')
+      var terminalButton = el('button', 'btn info docker-action-btn', '容器终端')
+      terminalButton.type = 'button'
+      terminalButton.title = '在右边栏打开容器终端'
+      terminalButton.setAttribute('aria-label', '打开容器终端')
+      terminalButton.addEventListener('click', function (event) { event.stopPropagation(); openContainerTerminal(container) })
+      actions.appendChild(terminalButton)
+      var filesButton = el('button', 'btn info docker-action-btn', '容器文件夹')
+      filesButton.type = 'button'
+      filesButton.title = '在右边栏打开容器文件夹'
+      filesButton.setAttribute('aria-label', '打开容器文件夹')
+      filesButton.addEventListener('click', function (event) { event.stopPropagation(); openContainerFiles(container) })
+      actions.appendChild(filesButton)
       actions.appendChild(dockerButton('停止', 'container', 'stop', container, 'warn'))
       actions.appendChild(dockerButton('重启', 'container', 'restart', container, 'info'))
       var right = el('div', 'docker-head-actions')
@@ -3540,6 +3552,7 @@
     syncRightPanelButtons()
     if (!detailOnly || state.drawerHostId || !state.data) return
     var wanted = String(params.get('host') || '').trim().toLowerCase()
+    if (wanted === '' && isWorkspaceScope) wanted = String(state.wsBoundHost || '').trim().toLowerCase()
     var candidates = (state.data.remotes || []).slice()
     if (state.data.local) candidates.unshift(state.data.local)
     var entry = null
@@ -3688,6 +3701,26 @@
   function openRemotePanel(panel) {
     if (!state.drawerHostId || window.parent === window) return
     window.parent.postMessage({ type: 'dsh-server-monitor:remote-panel', panel: panel, hostId: state.drawerHostId, session: workspaceSession }, '*')
+  }
+  function openContainerFiles(container) {
+    if (!state.drawerHostId || !container || !container.id || window.parent === window) return
+    window.parent.postMessage({
+      type: 'dsh-server-monitor:container-files',
+      hostId: state.drawerHostId,
+      containerId: container.id,
+      containerName: container.name || container.shortId || container.id,
+      session: workspaceSession,
+    }, '*')
+  }
+  function openContainerTerminal(container) {
+    if (!state.drawerHostId || !container || !container.id || window.parent === window) return
+    window.parent.postMessage({
+      type: 'dsh-server-monitor:container-terminal',
+      hostId: state.drawerHostId,
+      containerId: container.id,
+      containerName: container.name || container.shortId || container.id,
+      session: workspaceSession,
+    }, '*')
   }
   if (els.remoteTerminalBtn) els.remoteTerminalBtn.addEventListener('click', function () { openRemotePanel('terminal') })
   if (els.remoteFilesBtn) els.remoteFilesBtn.addEventListener('click', function () { openRemotePanel('files') })
