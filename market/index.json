@@ -1,7 +1,7 @@
 {
   "format": 1,
   "title": {
-    "en": "DSH Server Monitor Index",
+    "en": "DSH Resource Monitor Index",
     "zh": "DSH 服务器资源监控索引"
   },
   "description": {
@@ -66,8 +66,8 @@
     {
       "name": "dsh-server-monitor",
       "title": {
-        "en": "Server Monitor & Remote Workspace",
-        "zh": "服务器资源监控与远程工作区"
+        "en": "Resource Monitor",
+        "zh": "服务器资源监控"
       },
       "description": {
         "en": "Monitor local and SSH servers with CPU, memory, disk, GPU/NPU/DCU, processes and Docker, and open a session-bound remote terminal, remote folder, container terminal and container folder in the right sidebar.",
