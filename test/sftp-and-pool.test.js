@@ -3,11 +3,15 @@ import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { PassThrough, Readable, Writable } from 'node:stream'
 import {
+  copyNameFor,
+  isPathInsideOrEqual,
   sftpBrowseDirs,
   sftpCreateEntry,
   sftpDeleteFast,
   sftpListDir,
+  sftpOpenDownloadStream,
   sftpReadTextFile,
+  sftpRenameEntry,
   sftpUploadStream,
   sftpWriteTextFile,
 } from '../lib/sftp-ops.js'
@@ -111,6 +115,15 @@ function createMockSftp(initialFiles = {}, { homeDir = '/home/tester', readChunk
       calls.push(['posixRename', src, dst])
       const f = files.get(src)
       if (!f) return cb(Object.assign(new Error('No such file'), { code: 2 }))
+      files.set(dst, f)
+      files.delete(src)
+      cb(null)
+    },
+    rename(src, dst, cb) {
+      calls.push(['rename', src, dst])
+      const f = files.get(src)
+      if (!f) return cb(Object.assign(new Error('No such file'), { code: 2 }))
+      if (files.has(dst) || dirs.has(dst)) return cb(Object.assign(new Error('Failure'), { code: 4 }))
       files.set(dst, f)
       files.delete(src)
       cb(null)
@@ -254,6 +267,41 @@ test('sftpCreateEntry keeps /proc/<pid>/root paths without realpath resolution',
   assert.equal(result.path, '/proc/300/root/tmp/new.txt')
   assert.equal(sftp.calls.some((call) => call[0] === 'realpath'), false)
   assert.ok(sftp.files.has('/proc/300/root/tmp/new.txt'))
+})
+
+test('sftpRenameEntry renames proc-root paths without realpath and rejects conflicts', async () => {
+  const sftp = createMockSftp({ '/proc/300/root/tmp/a.txt': 'a', '/proc/300/root/tmp/b.txt': 'b' })
+  const moved = await sftpRenameEntry(sftp, '/proc/300/root/tmp/a.txt', '/proc/300/root/tmp/c.txt')
+  assert.equal(moved.handled, true)
+  assert.equal(moved.path, '/proc/300/root/tmp/c.txt')
+  assert.ok(sftp.files.has('/proc/300/root/tmp/c.txt'))
+  assert.equal(sftp.calls.some((call) => call[0] === 'realpath'), false)
+  await assert.rejects(
+    () => sftpRenameEntry(sftp, '/proc/300/root/tmp/c.txt', '/proc/300/root/tmp/b.txt'),
+    (error) => error.statusCode === 409,
+  )
+})
+
+test('sftpRenameEntry returns handled false for a vanished proc-root source', async () => {
+  const sftp = createMockSftp({})
+  const result = await sftpRenameEntry(sftp, '/proc/999/root/tmp/missing.txt', '/proc/999/root/tmp/new.txt')
+  assert.deepEqual(result, { handled: false })
+})
+
+test('copyNameFor handles hidden files, extensions and directories', () => {
+  assert.equal(copyNameFor('a.txt', 1), 'a (copy).txt')
+  assert.equal(copyNameFor('a.txt', 2), 'a (copy 2).txt')
+  assert.equal(copyNameFor('.env', 1), '.env (copy)')
+  assert.equal(copyNameFor('archive.tar.gz', 2), 'archive.tar (copy 2).gz')
+  assert.equal(copyNameFor('dir', 1, true), 'dir (copy)')
+  assert.equal(copyNameFor('dir.with.dot', 1, true), 'dir.with.dot (copy)')
+})
+
+test('isPathInsideOrEqual blocks copying a directory into itself or a child', () => {
+  assert.equal(isPathInsideOrEqual('/srv/app', '/srv/app'), true)
+  assert.equal(isPathInsideOrEqual('/srv/app', '/srv/app/releases'), true)
+  assert.equal(isPathInsideOrEqual('/srv/app', '/srv/application'), false)
+  assert.equal(isPathInsideOrEqual('/', '/srv/app'), true)
 })
 
 test('SshPool dropTarget drops only matching host without stopping the sweeper', () => {
@@ -468,4 +516,26 @@ test('sftpReadTextFile waits for all concurrent workers before closing handle on
   }
   await assert.rejects(() => sftpReadTextFile(sftp, { lastUsed: 0 }, '/home/tester/err.txt', 2 * 1024 * 1024))
   assert.equal(closedWhileInflight, false, 'handle must not close while concurrent reads are still in flight')
+})
+
+test('sftpOpenDownloadStream flags directories with isDirectory:true for archive fallback', async () => {
+  const sftp = createMockSftp({ '/home/tester/bundle': { dir: true }, '/home/tester/bundle/a.txt': 'hello' })
+  await assert.rejects(
+    () => sftpOpenDownloadStream(sftp, { lastUsed: 0 }, '/home/tester/bundle'),
+    (error) => error && error.isDirectory === true && error.path === '/home/tester/bundle',
+  )
+})
+
+test('sftpReadTextFile handles short 32KB SFTP first-chunk reads without truncation', async () => {
+  const payload = 'X'.repeat(80 * 1024)
+  const sftp = createMockSftp({ '/home/tester/short.txt': payload }, { readChunkSize: 32 * 1024 })
+  const res = await sftpReadTextFile(sftp, { lastUsed: 0 }, '/home/tester/short.txt', 2 * 1024 * 1024)
+  assert.equal(res.size, payload.length)
+  assert.equal(res.text.length, payload.length)
+})
+
+test('sftpReadTextFile preserves trailing whitespace in filenames', async () => {
+  const sftp = createMockSftp({ '/home/tester/note.txt ': 'with space' })
+  const res = await sftpReadTextFile(sftp, { lastUsed: 0 }, '/home/tester/note.txt ', 1024 * 1024)
+  assert.equal(res.text, 'with space')
 })

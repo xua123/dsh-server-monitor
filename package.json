@@ -1,6 +1,6 @@
 {
   "name": "dsh-server-monitor",
-  "version": "0.2.16",
+  "version": "0.2.17",
   "description": "Server resource monitor and remote workspace for DeepSeek Harness: CPU / memory / disk / GPU / NPU / DCU metrics, processes, Docker, right-sidebar remote terminal/files, and container terminal/folder access.",
   "icon": "icon.svg",
   "author": "xua123",
@@ -45,6 +45,7 @@
   ],
   "license": "MIT",
   "engines": {
+    "node": ">=22.15.0",
     "dsh": ">=0.2.1-rc.1"
   },
   "scripts": {

@@ -316,3 +316,25 @@ test('readJsonFile and readSshConfigTargets cache by mtime and invalidate on wri
     fs.rmSync(tmpDir, { recursive: true, force: true })
   }
 })
+
+test('parseContainerInfo parses keyed hybrid cgroup without miscomputing CPU', () => {
+  const hybrid = ['yes', 'v2_cpu=max 100000', 'v2_mem=536870912', 'v1_period=100000'].join('\n')
+  const info = parseContainerInfo(hybrid)
+  assert.equal(info.isContainer, true)
+  assert.equal(info.cpuLimit, null)
+  assert.equal(info.memLimitBytes, 536870912)
+})
+
+test('parseNpuSmi captures both chips of a dual-chip Ascend NPU card', () => {
+  const npuOut = [
+    '| 0   310P3  | OK | 15.2  52  |',
+    '| 0   0      | 0000:01:00.0 | 12   1024 / 21527 |',
+    '| 1   1      | 0000:01:00.1 | 34   2048 / 21527 |',
+  ].join('\n')
+  const { cards } = parseNpuSmi(npuOut)
+  assert.equal(cards.length, 2)
+  assert.equal(cards[0].chipId, 0)
+  assert.equal(cards[0].utilization, 12)
+  assert.equal(cards[1].chipId, 1)
+  assert.equal(cards[1].utilization, 34)
+})

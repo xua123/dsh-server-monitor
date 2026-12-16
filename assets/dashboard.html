@@ -159,7 +159,7 @@
   button.btn[disabled] { opacity: .55; cursor: default; }
   button.btn.ok { color: #fff; background: var(--ok); border-color: transparent; }
   button.btn.warn { color: #fff; background: #d9822b; border-color: transparent; }
-  button.btn.danger { color: #fff; background: var(--bad); border-color: transparent; }
+  button.btn.danger { color: #fff; background: var(--danger); border-color: transparent; }
   button.btn.info { color: #fff; background: var(--accent); border-color: transparent; }
   button.btn.ok:hover, button.btn.warn:hover, button.btn.danger:hover, button.btn.info:hover { filter: brightness(1.07); }
   .spin svg { animation: spin .9s linear infinite; }
@@ -843,7 +843,7 @@
       <div class="modal-body">
         <p id="docker-text" style="margin:0 0 10px;line-height:1.6"></p>
         <p class="docker-progress" id="docker-progress" hidden><span class="spinner"></span><span id="docker-progress-text"></span></p>
-        <p id="docker-error" style="margin:0 0 10px;color:var(--bad);font-size:12px;line-height:1.5" hidden></p>
+        <p id="docker-error" style="margin:0 0 10px;color:var(--danger);font-size:12px;line-height:1.5" hidden></p>
         <div class="actions">
           <button class="btn" id="docker-cancel" type="button">取消</button>
           <button class="btn primary" id="docker-confirm" type="button">确认</button>
@@ -863,7 +863,7 @@
         <ul class="batch-list" id="batch-list"></ul>
         <div class="batch-progress" id="batch-progress" hidden><div id="batch-progress-bar"></div></div>
         <div class="batch-progress-text" id="batch-progress-text"></div>
-        <p id="batch-error" style="margin:8px 0 0;color:var(--bad);font-size:12px;line-height:1.5;white-space:pre-wrap" hidden></p>
+        <p id="batch-error" style="margin:8px 0 0;color:var(--danger);font-size:12px;line-height:1.5;white-space:pre-wrap" hidden></p>
         <div class="actions">
           <button class="btn" id="batch-cancel" type="button">取消</button>
           <button class="btn danger" id="batch-confirm" type="button">确认删除</button>
@@ -992,7 +992,7 @@
       </div>
       <div class="modal-body">
         <p id="kill-text" style="margin:0 0 10px;line-height:1.6"></p>
-        <p id="kill-error" style="margin:0 0 10px;color:var(--bad);font-size:12px;line-height:1.5" hidden></p>
+        <p id="kill-error" style="margin:0 0 10px;color:var(--danger);font-size:12px;line-height:1.5" hidden></p>
         <div class="actions">
           <button class="btn" id="kill-cancel" type="button">取消</button>
           <button class="btn danger" id="kill-force" type="button" hidden>强制杀死</button>
@@ -1045,27 +1045,6 @@
   var workspacePath = String(params.get('path') || '').trim()
   var detailOnly = params.get('detail') === '1'
   if (detailOnly) document.body.classList.add('detail-only')
-  var RIGHT_TERMINAL_KEY = 'dsh-server-monitor:right-terminal'
-  var RIGHT_FILES_KEY = 'dsh-server-monitor:right-files'
-  function rightPanelEnabled(panel) {
-    try { return localStorage.getItem(panel === 'terminal' ? RIGHT_TERMINAL_KEY : RIGHT_FILES_KEY) === '1' } catch (e) { return false }
-  }
-  function setRightPanelPreference(panel, enabled) {
-    var key = panel === 'terminal' ? RIGHT_TERMINAL_KEY : RIGHT_FILES_KEY
-    try {
-      if (enabled) localStorage.setItem(key, '1')
-      else localStorage.removeItem(key)
-    } catch (e) {}
-    syncRightPanelButtons()
-    if (window.parent !== window) window.parent.postMessage({ type: 'dsh-server-monitor:right-panel', panel: panel, enabled: enabled }, '*')
-  }
-  function syncRightPanelButtons() {
-    if (!els.rightTerminalToggle || !els.rightFilesToggle) return
-    els.rightTerminalToggle.hidden = !detailOnly
-    els.rightFilesToggle.hidden = !detailOnly
-    els.rightTerminalToggle.classList.toggle('active', rightPanelEnabled('terminal'))
-    els.rightFilesToggle.classList.toggle('active', rightPanelEnabled('files'))
-  }
   var wsKey = String(params.get('ws') || 'default').trim() || 'default'
   var wsStorageKey = 'dsh-server-monitor:ws:' + wsKey
 
@@ -1380,7 +1359,10 @@
   function sparkline(entry) {
     var key = entry.id
     var history = state.history[key] || []
-    if (entry.status === 'online' && entry.cpu && entry.cpu.usage !== null && entry.cpu.usage !== undefined) {
+    if (!state.historyStamp) state.historyStamp = Object.create(null)
+    var stamp = entry.sampledAt || (state.data && state.data.generatedAt) || 0
+    if (entry.status === 'online' && entry.cpu && entry.cpu.usage !== null && entry.cpu.usage !== undefined && state.historyStamp[key] !== stamp) {
+      state.historyStamp[key] = stamp
       history.push(clampPct(entry.cpu.usage) || 0)
       if (history.length > 40) history.shift()
       state.history[key] = history
@@ -1474,7 +1456,7 @@
     utilRow.appendChild(el('span', 'lbl', '平均利用率'))
     var utilVal = el('span', 'val', fmtPct(accelUtil(gpu)))
     if (gpu.utilSamples) {
-      var windowSec = Math.max(10, Math.round((Number(gpu.utilWindowMs) || state.accelWindowMs) / 1000))
+      var windowSec = Math.max(10, Math.round((Number(gpu.utilWindowMs) || 60000) / 1000))
       utilVal.title = '最近 ' + windowSec + ' 秒内 ' + gpu.utilSamples + ' 个样本的平均值'    }
     utilRow.appendChild(utilVal)
     gpuRow.appendChild(utilRow)
@@ -1583,6 +1565,9 @@
       var waiting = el('div', 'collecting', '正在加载资源监控…')
       waiting.title = '来源：~/.ssh/config'
       node.appendChild(waiting)
+    } else if (paused) {
+      var pausedBox = el('div', 'collecting', '已暂停监控（点击右上角按钮可恢复）')
+      node.appendChild(pausedBox)
     } else if (offline) {
       var box = el('div', 'error-box')
       var message = (entry.error && entry.error.message) || '离线'
@@ -1681,12 +1666,14 @@
     if (!offline && !connecting && entry.network && entry.network.rxBps !== null && entry.network.rxBps !== undefined) {
       foot.appendChild(el('span', 'net-chip', '↓ ' + fmtRate(entry.network.rxBps) + ' · ↑ ' + fmtRate(entry.network.txBps)))
     }
-    var stamp = el('span', '', offline ? '离线' : connecting ? '采集中' : '更新 ' + fmtRelative(entry.sampledAt || state.lastUpdate))
+    var stampText = paused ? '已暂停' : offline ? '离线' : connecting ? '采集中' : '更新 ' + fmtRelative(entry.sampledAt || state.lastUpdate)
+    var stamp = el('span', '', stampText)
     stamp.setAttribute('data-stamp', String(entry.sampledAt || 0))
+    stamp.setAttribute('data-status', String(entry.status || ''))
     foot.appendChild(stamp)
     var spark = sparkline(entry)
     if (spark) foot.appendChild(spark)
-    if (!offline && !connecting) {
+    if (!offline && !connecting && !paused) {
       foot.appendChild(el('span', 'card-detail-hint', '占用详情 ›'))
     }
     node.appendChild(foot)
@@ -1761,18 +1748,23 @@
   }
 
   function sortEntries(list) {
+    var numOrNeg = function (v) {
+      if (v === null || v === undefined || v === '') return -1
+      var n = Number(v)
+      return Number.isFinite(n) ? n : -1
+    }
     return list.slice().sort(function (a, b) {
       var aLocal = a.kind === 'local'
       var bLocal = b.kind === 'local'
       if (aLocal !== bLocal) return aLocal ? -1 : 1
+      if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1
       if (state.sortBy === 'default') {
         var freeDiff = accelFreeBytes(b) - accelFreeBytes(a)
         if (freeDiff !== 0) return freeDiff
         return String(a.name).localeCompare(String(b.name), 'zh-Hans-CN')
       }
-      if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1
-      if (state.sortBy === 'cpu') return (Number(b.cpu && b.cpu.usage) || -1) - (Number(a.cpu && a.cpu.usage) || -1)
-      if (state.sortBy === 'mem') return (Number(b.memory && b.memory.percent) || -1) - (Number(a.memory && a.memory.percent) || -1)
+      if (state.sortBy === 'cpu') return numOrNeg(b.cpu && b.cpu.usage) - numOrNeg(a.cpu && a.cpu.usage)
+      if (state.sortBy === 'mem') return numOrNeg(b.memory && b.memory.percent) - numOrNeg(a.memory && a.memory.percent)
       if (state.sortBy === 'vram-avg' || state.sortBy === 'accel') return avgAccelMem(b) - avgAccelMem(a)
       return 0
     })
@@ -1911,7 +1903,7 @@
       tr.appendChild(netTd)
 
       var statusTd = document.createElement('td')
-      statusTd.textContent = offline ? '离线' : connecting ? '采集中' : ((entry.latencyMs !== null && entry.latencyMs !== undefined) ? entry.latencyMs + ' ms' : '在线')
+      statusTd.textContent = paused ? '已暂停' : offline ? '离线' : connecting ? '采集中' : ((entry.latencyMs !== null && entry.latencyMs !== undefined) ? entry.latencyMs + ' ms' : '在线')
       tr.appendChild(statusTd)
 
       var actionTd = document.createElement('td')
@@ -2104,6 +2096,10 @@
   function closeDrawer() {
     state.drawerHostId = null
     window.clearTimeout(state.drawerTimer)
+    window.clearTimeout(state.batchPollTimer)
+    window.clearTimeout(state.dockerRefreshTimer)
+    state.batchPollTimer = 0
+    state.dockerRefreshTimer = 0
     els.drawerBackdrop.hidden = true
     document.body.style.overflow = ''
   }
@@ -2784,7 +2780,7 @@
     state.dockerFocusId = id
     renderDrawer()
     window.setTimeout(function () {
-      var card = document.querySelector('[data-container-id="' + id + '"]')
+      var card = document.querySelector('[data-container-id="' + String(id).replace(/["\\]/g, '\\$&') + '"]')
       if (!card) return
       card.scrollIntoView({ behavior: 'smooth', block: 'center' })
       card.classList.add('docker-flash')
@@ -3135,7 +3131,8 @@
       var label = input.closest('label')
       if (label) label.hidden = isLocal
     })
-    els.aliasForm.elements.name.value = entry.name || ''
+    els.aliasForm.elements.name.value = entry.defaultName ? (entry.name || '') : ''
+    els.aliasForm.elements.name.placeholder = entry.defaultName || entry.name || '留空则使用默认名称'
     els.aliasForm.elements.tags.value = (entry.tags || []).join(', ')
     setAliasMsg('', '')
     els.aliasModal.hidden = false
@@ -3177,16 +3174,17 @@
       }).then(function (r) { return r.json().then(function (p) { return { r: r, p: p } }) })
     connection.then(function (result) {
       if (!result.r.ok || !result.p.ok) throw new Error(result.p.error || '保存连接设置失败')
+      var effectiveId = (result.p && result.p.id) ? String(result.p.id) : id
       return Promise.all([
       fetch('api/aliases', {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-monitor-token': writeToken },
-        body: JSON.stringify({ id: id, name: name }),
+        body: JSON.stringify({ id: effectiveId, name: name }),
       }).then(function (r) { return r.json().then(function (p) { return { r: r, p: p } }) }),
       fetch('api/prefs', {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-monitor-token': writeToken },
-        body: JSON.stringify({ id: id, tags: tags }),
+        body: JSON.stringify({ id: effectiveId, tags: tags }),
       }).then(function (r) { return r.json().then(function (p) { return { r: r, p: p } }) }),
       ]).then(function (results) {
         if (!results[0].r.ok || !results[0].p.ok) throw new Error(results[0].p.error || '保存名称失败')
@@ -3549,7 +3547,6 @@
   }
 
   function openDetailForWorkspace() {
-    syncRightPanelButtons()
     if (!detailOnly || state.drawerHostId || !state.data) return
     var wanted = String(params.get('host') || '').trim().toLowerCase()
     if (wanted === '' && isWorkspaceScope) wanted = String(state.wsBoundHost || '').trim().toLowerCase()
@@ -3664,8 +3661,10 @@
     }
     var stamps = document.querySelectorAll('[data-stamp]')
     for (var i = 0; i < stamps.length; i += 1) {
+      var st = stamps[i].getAttribute('data-status')
+      if (st && st !== 'online') continue
+      if (stamps[i].textContent.indexOf('离线') === 0 || stamps[i].textContent.indexOf('已暂停') === 0 || stamps[i].textContent.indexOf('采集中') === 0) continue
       var ts = Number(stamps[i].getAttribute('data-stamp')) || state.lastUpdate
-      if (stamps[i].textContent.indexOf('离线') === 0) continue
       stamps[i].textContent = '更新 ' + fmtRelative(ts)
     }
   }
@@ -3724,8 +3723,6 @@
   }
   if (els.remoteTerminalBtn) els.remoteTerminalBtn.addEventListener('click', function () { openRemotePanel('terminal') })
   if (els.remoteFilesBtn) els.remoteFilesBtn.addEventListener('click', function () { openRemotePanel('files') })
-  if (els.rightTerminalToggle) els.rightTerminalToggle.addEventListener('click', function () { setRightPanelPreference('terminal', !rightPanelEnabled('terminal')) })
-  if (els.rightFilesToggle) els.rightFilesToggle.addEventListener('click', function () { setRightPanelPreference('files', !rightPanelEnabled('files')) })
   els.drawerCopy.addEventListener('click', copyDrawerSummary)
   els.drawerBackdrop.addEventListener('click', function (event) {
     if (event.target === els.drawerBackdrop) closeDrawer()
@@ -3756,7 +3753,7 @@
 
   function syncIntervalControls() {
     var val = String(state.interval)
-    var presets = ['10000', '30000', '60000', '0']
+    var presets = ['5000', '10000', '30000', '60000', '0']
     if (presets.indexOf(val) >= 0) {
       els.interval.value = val
       els.customIntervalWrap.hidden = true
@@ -3921,7 +3918,10 @@
       restart: '确认重启容器「' + name + '」？服务会短暂中断。',
       start: '确认启动容器「' + name + '」？',
     }
-    state.dockerTarget = { kind: kind, action: action, target: item.id, name: name }
+    var imageRefTarget = (kind === 'image' && item.repository && item.tag && item.repository !== '<none>' && item.tag !== '<none>')
+      ? (item.repository + ':' + item.tag)
+      : item.id
+    state.dockerTarget = { kind: kind, action: action, target: imageRefTarget, itemId: item.id, name: name }
     els.dockerText.textContent = questions[action] || ('确认执行「' + action + '」？')
     els.dockerError.hidden = true
     els.dockerError.textContent = ''
@@ -3939,7 +3939,7 @@
   function applyDockerActionLocally(target) {
     var docker = state.drawerData && state.drawerData.docker
     if (!docker) return
-    var id = target.target
+    var id = target.itemId || target.target
     if (target.kind === 'image') {
       docker.images = (docker.images || []).filter(function (item) { return item.id !== id })
       renderDrawer()
@@ -3999,7 +3999,8 @@
         state.dockerInspectCache = Object.create(null)
         applyDockerActionLocally(target)
         showBanner('已' + (target.action === 'rmi' ? '删除镜像' : target.action === 'rm' ? '删除容器' : target.action === 'stop' ? '停止容器' : target.action === 'restart' ? '重启容器' : '启动容器') + '「' + target.name + '」')
-        window.setTimeout(function () { loadDrawerDetails(true) }, 2500)
+        window.clearTimeout(state.dockerRefreshTimer)
+        state.dockerRefreshTimer = window.setTimeout(function () { loadDrawerDetails(true) }, 2500)
       })
       .catch(function (error) {
         els.dockerProgress.hidden = true
@@ -4328,16 +4329,17 @@
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) {
       window.clearTimeout(state.timer)
+      window.clearTimeout(state.drawerTimer)
       disconnectEvents()
     } else {
       load(false)
+      if (state.drawerHostId && els.drawerAuto.checked) loadDrawerDetails(false)
     }
   })
 
   var stored = null
   try {
     stored = localStorage.getItem('dsh-server-monitor:interval')
-      || localStorage.getItem('dsh-server-monitor:interval')
     var savedView = localStorage.getItem('dsh-server-monitor:view')
     if (savedView === 'list' || savedView === 'grid') {
       state.viewMode = savedView
@@ -4428,83 +4430,6 @@
     render()
     load(true)
   })
-
-  document.addEventListener('click', closeAllSelects)
-  ;[els.kindFilter, els.tagFilter, els.sortBy, els.interval, els.wsBind].forEach(enhanceSelect)
-
-  if (isWorkspaceScope && !state.wsBoundHost) {
-    try {
-      var savedWsHost = localStorage.getItem(wsStorageKey)
-      if (savedWsHost) state.wsBoundHost = savedWsHost
-    } catch (e) {}
-  }
-  function enhanceSelect(selectEl) {
-    if (!selectEl || selectEl._enhanced) return
-    selectEl._enhanced = true
-    var wrap = el('span', 'cselect-wrap')
-    var btn = el('button', 'cselect-btn')
-    btn.type = 'button'
-    var labelSpan = el('span', '', '')
-    btn.appendChild(labelSpan)
-    btn.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>')
-    var menu = el('div', 'cselect-menu')
-    menu.hidden = true
-
-    selectEl.parentNode.insertBefore(wrap, selectEl)
-    selectEl.classList.add('cselect-native')
-    selectEl.tabIndex = -1
-    wrap.appendChild(selectEl)
-    wrap.appendChild(btn)
-    wrap.appendChild(menu)
-
-    function sync() {
-      var opts = Array.prototype.slice.call(selectEl.options || [])
-      var cur = opts.find(function (o) { return o.value === selectEl.value }) || opts[0]
-      labelSpan.textContent = cur ? cur.textContent : ''
-      menu.textContent = ''
-      opts.forEach(function (opt) {
-        var item = el('button', 'cselect-opt' + (opt.value === selectEl.value ? ' active' : ''))
-        item.type = 'button'
-        item.appendChild(el('span', '', opt.textContent))
-        item.appendChild(el('span', 'chk', '✓'))
-        item.addEventListener('click', function (e) {
-          e.preventDefault()
-          e.stopPropagation()
-          if (selectEl.value !== opt.value) {
-            selectEl.value = opt.value
-            selectEl.dispatchEvent(new Event('change', { bubbles: true }))
-          } else if (opt.value === 'custom') {
-            selectEl.dispatchEvent(new Event('change', { bubbles: true }))
-          }
-          closeAllSelects()
-        })
-        menu.appendChild(item)
-      })
-    }
-
-    btn.addEventListener('click', function (e) {
-      e.preventDefault()
-      e.stopPropagation()
-      var willOpen = menu.hidden
-      closeAllSelects()
-      if (willOpen) {
-        sync()
-        menu.hidden = false
-        wrap.classList.add('open')
-      }
-    })
-
-    selectEl._syncCustom = sync
-    sync()
-  }
-
-  function closeAllSelects() {
-    document.querySelectorAll('.cselect-wrap.open').forEach(function (w) {
-      w.classList.remove('open')
-      var m = w.querySelector('.cselect-menu')
-      if (m) m.hidden = true
-    })
-  }
 
   document.addEventListener('click', closeAllSelects)
   ;[els.kindFilter, els.tagFilter, els.sortBy, els.interval, els.wsBind].forEach(enhanceSelect)
