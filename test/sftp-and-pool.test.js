@@ -539,3 +539,31 @@ test('sftpReadTextFile preserves trailing whitespace in filenames', async () => 
   const res = await sftpReadTextFile(sftp, { lastUsed: 0 }, '/home/tester/note.txt ', 1024 * 1024)
   assert.equal(res.text, 'with space')
 })
+
+test('SshPool dropTarget removes client and sftp event listeners on drop', () => {
+  const pool = new SshPool({ idleCloseMs: 60000 })
+  let clientCleared = false
+  let sftpCleared = false
+  const fakeEntry = {
+    key: '10.0.0.1:22:root',
+    lastUsed: Date.now(),
+    activeOps: 0,
+    ready: Promise.resolve(),
+    sftp: {
+      end() {},
+      removeAllListeners() { sftpCleared = true },
+    },
+    sftpPromise: null,
+    client: {
+      end() {},
+      destroy() {},
+      removeAllListeners() { clientCleared = true },
+    },
+  }
+  pool.entries.set(fakeEntry.key, fakeEntry)
+  pool.dropTarget({ host: '10.0.0.1', port: 22, username: 'root' })
+  assert.equal(pool.entries.size, 0)
+  assert.equal(sftpCleared, true)
+  assert.equal(clientCleared, true)
+  pool.closeAll()
+})

@@ -2075,6 +2075,51 @@
     return null
   }
 
+  var DOCKER_BATCH_RESUME_KEY = 'dsh-server-monitor:docker-batch-resume-v1'
+
+  function readDockerBatchResume() {
+    try {
+      var raw = localStorage.getItem(DOCKER_BATCH_RESUME_KEY)
+      if (!raw) return null
+      var saved = JSON.parse(raw)
+      if (!saved || !saved.hostId || !saved.jobId || !saved.batch) return null
+      if (Date.now() - Number(saved.startedAt || 0) > 10 * 60 * 1000) {
+        clearDockerBatchResume()
+        return null
+      }
+      return saved
+    } catch (e) {
+      return null
+    }
+  }
+
+  function saveDockerBatchResume(hostId, jobId, batch) {
+    try {
+      localStorage.setItem(DOCKER_BATCH_RESUME_KEY, JSON.stringify({
+        hostId: hostId,
+        jobId: jobId,
+        batch: batch,
+        startedAt: Date.now(),
+      }))
+    } catch (e) {}
+  }
+
+  function clearDockerBatchResume() {
+    try { localStorage.removeItem(DOCKER_BATCH_RESUME_KEY) } catch (e) {}
+  }
+
+  function restoreDockerBatchResume(hostId) {
+    var saved = readDockerBatchResume()
+    if (!saved || saved.hostId !== hostId) return false
+    state.dockerBatch = saved.batch
+    state.batchSuccessSeen = 0
+    state.batchResetAt = 0
+    state.batchItemId = ''
+    renderDockerBatchConfirm(saved.batch, true)
+    pollDockerBatch(saved.jobId, saved.batch)
+    return true
+  }
+
   function openDrawer(entry) {
     state.drawerHostId = entry.id
     state.drawerData = null
@@ -2086,6 +2131,13 @@
     state.dockerQuery = ''
     state.dockerFocusId = null
     state.dockerBatch = null
+    var restoredBatch = restoreDockerBatchResume(entry.id)
+    if (restoredBatch) {
+      state.drawerTab = 'docker'
+      document.querySelectorAll('.drawer-tabs .tab-btn').forEach(function (btn) {
+        btn.classList.toggle('active', btn.getAttribute('data-tab') === 'docker')
+      })
+    }
     els.drawerBackdrop.hidden = false
     document.body.style.overflow = 'hidden'
     updateDrawerHeader(entry)
@@ -2580,22 +2632,14 @@
     })
   }
 
-  function openDockerBatch(kind, action) {
-    var ids = [...state.dockerSelected[kind]]
-    if (ids.length < 2) return
-    var items = batchItems(kind, ids)
+  function renderDockerBatchConfirm(batch, resuming) {
     var labels = { rmi: '删除镜像', rm: '删除容器', stop: '停止容器', start: '启动容器', restart: '重启容器' }
-    var batchAction = action || (kind === 'images' ? 'rmi' : 'rm')
-    if (state.batchPollTimer) window.clearTimeout(state.batchPollTimer)
-    clearBatchEstimate()
-    state.batchSuccessSeen = 0
-    state.batchResetAt = 0
-    state.dockerBatch = { kind, action: batchAction, targets: ids, items }
-    var label = kind === 'images' ? '镜像' : '容器'
-    els.batchTitle.textContent = '批量' + labels[batchAction] + '（' + ids.length + '）'
-    els.batchText.textContent = batchAction === 'rm' || batchAction === 'rmi'
+    var label = batch.kind === 'images' ? '镜像' : '容器'
+    var items = batch.items || []
+    els.batchTitle.textContent = '批量' + labels[batch.action] + '（' + batch.targets.length + '）'
+    els.batchText.textContent = batch.action === 'rm' || batch.action === 'rmi'
       ? '以下' + label + '将被删除，此操作不可恢复。'
-      : '以下容器将被' + labels[batchAction].replace('容器', '') + '。'
+      : '以下容器将被' + labels[batch.action].replace('容器', '') + '。'
     els.batchList.textContent = ''
     items.forEach(function (item) {
       var li = document.createElement('li')
@@ -2607,11 +2651,25 @@
     })
     els.batchError.hidden = true
     els.batchError.textContent = ''
-    els.batchProgress.hidden = true
+    els.batchProgress.hidden = !resuming
     els.batchProgressBar.style.width = '0'
-    els.batchConfirm.disabled = false
-    els.batchConfirm.textContent = '确认' + labels[batchAction]
+    if (resuming) els.batchProgressText.textContent = '正在恢复批量任务…'
+    els.batchConfirm.disabled = Boolean(resuming)
+    els.batchConfirm.textContent = resuming ? '处理中…' : '确认' + labels[batch.action]
     els.batchModal.hidden = false
+  }
+
+  function openDockerBatch(kind, action) {
+    var ids = [...state.dockerSelected[kind]]
+    if (ids.length < 2) return
+    var items = batchItems(kind, ids)
+    var batchAction = action || (kind === 'images' ? 'rmi' : 'rm')
+    if (state.batchPollTimer) window.clearTimeout(state.batchPollTimer)
+    clearBatchEstimate()
+    state.batchSuccessSeen = 0
+    state.batchResetAt = 0
+    state.dockerBatch = { kind, action: batchAction, targets: ids, items }
+    renderDockerBatchConfirm(state.dockerBatch, false)
   }
 
   function closeDockerBatch() {
@@ -2628,6 +2686,7 @@
   }
 
   function applyBatchResults(batch, results) {
+    clearDockerBatchResume()
     var failures = results.filter(function (item) { return !item.ok })
     var failedTargets = failures.map(function (item) { return item.target })
     var succeeded = batch.targets.filter(function (id) { return failedTargets.indexOf(id) < 0 })
@@ -2738,6 +2797,7 @@
     state.batchItemId = ''
     els.batchProgressBar.style.width = '0'
     els.batchProgressText.textContent = '0/' + batch.targets.length + ' · 0%'
+    clearDockerBatchResume()
     fetch('api/hosts/' + encodeURIComponent(state.drawerHostId) + '/docker/batch', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-monitor-token': writeToken },
@@ -2753,6 +2813,7 @@
       if (!result.ok || !result.body || result.body.ok !== true || !result.body.jobId) {
         throw new Error((result.body && result.body.error) || '批量删除启动失败')
       }
+      saveDockerBatchResume(state.drawerHostId, result.body.jobId, batch)
       pollDockerBatch(result.body.jobId, batch)
     }).catch(function (error) {
       els.batchProgress.classList.remove('active')
