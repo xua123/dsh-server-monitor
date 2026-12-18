@@ -46,12 +46,12 @@ https://github.com/xua123/dsh-server-monitor
 ### GitHub Release tarball
 
 ```text
-https://github.com/xua123/dsh-server-monitor/releases/download/v0.2.18/dsh-server-monitor-0.2.18.tgz
+https://github.com/xua123/dsh-server-monitor/releases/download/v0.2.19/dsh-server-monitor-0.2.19.tgz
 ```
 
-链接固定到 `v0.2.18`，因此文件名可以安全地包含版本号。
+链接固定到 `v0.2.19`，因此文件名可以安全地包含版本号。
 
-要求：DSH `>= 0.2.1-rc.1`，Node `>= 20`。
+要求：DSH `>= 0.2.1-rc.1`，Node `>= 22.15.0`。
 
 ## 使用
 

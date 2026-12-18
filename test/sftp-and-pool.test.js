@@ -1,6 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import crypto from 'node:crypto'
 import { EventEmitter } from 'node:events'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { PassThrough, Readable, Writable } from 'node:stream'
 import {
   copyNameFor,
@@ -16,8 +20,8 @@ import {
   sftpWriteTextFile,
 } from '../lib/sftp-ops.js'
 import { REMOTE_SCRIPT_STEADY, collectRemote, collectRemoteDetails, detectAccelHint } from '../lib/collect-remote.js'
-import { parseDockerSection } from '../lib/docker.js'
-import { SshPool } from '../lib/ssh.js'
+import { dockerImageCommandRef, parseDockerSection } from '../lib/docker.js'
+import { SshPool, connectionOptions } from '../lib/ssh.js'
 
 /** Minimal in-memory mock SFTP subsystem implementing the ssh2 SFTPWrapper API. */
 function createMockSftp(initialFiles = {}, { homeDir = '/home/tester', readChunkSize = 4096 } = {}) {
@@ -565,5 +569,129 @@ test('SshPool dropTarget removes client and sftp event listeners on drop', () =>
   assert.equal(pool.entries.size, 0)
   assert.equal(sftpCleared, true)
   assert.equal(clientCleared, true)
+  pool.closeAll()
+})
+
+test('sftpAtomicRename uses the backup fallback for OP_UNSUPPORTED posix-rename', async () => {
+  const sftp = createMockSftp({ '/home/tester/app.sh': 'OLD' })
+  sftp.ext_openssh_rename = (_src, _dst, cb) => cb(Object.assign(new Error('Operation unsupported'), { code: 8 }))
+  const res = await sftpWriteTextFile(sftp, { lastUsed: 0 }, '~/app.sh', 'NEW')
+  assert.equal(res.path, '/home/tester/app.sh')
+  assert.equal(sftp.files.get('/home/tester/app.sh').data.toString('utf8'), 'NEW')
+  assert.equal([...sftp.files.keys()].some((name) => name.includes('.bak-')), false)
+})
+
+test('sftpAtomicRename does not fall back on non-OP_UNSUPPORTED posix-rename errors', async () => {
+  const sftp = createMockSftp({ '/home/tester/app.sh': 'OLD' })
+  sftp.ext_openssh_rename = (_src, _dst, cb) => cb(Object.assign(new Error('extension failure'), { code: 4 }))
+  await assert.rejects(
+    () => sftpWriteTextFile(sftp, { lastUsed: 0 }, '~/app.sh', 'NEW'),
+    (error) => error && error.statusCode === 400,
+  )
+  assert.equal(sftp.files.get('/home/tester/app.sh').data.toString('utf8'), 'OLD')
+  assert.equal(sftp.calls.some((call) => call[0] === 'rename'), false)
+})
+
+function makeTestPrivateKey(encrypted = false) {
+  const encoding = { type: 'pkcs1', format: 'pem' }
+  if (encrypted) {
+    encoding.cipher = 'aes-256-cbc'
+    encoding.passphrase = 'test-passphrase'
+  }
+  return crypto.generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: encoding }).privateKey
+}
+
+function withFakeHome(fn) {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-ssh-home-'))
+  const previousHome = process.env.HOME
+  const previousProfile = process.env.USERPROFILE
+  const previousAgent = process.env.SSH_AUTH_SOCK
+  try {
+    fs.mkdirSync(path.join(home, '.ssh'), { recursive: true })
+    process.env.HOME = home
+    process.env.USERPROFILE = home
+    process.env.SSH_AUTH_SOCK = 'test-agent-socket'
+    return fn(home)
+  } finally {
+    if (previousHome === undefined) delete process.env.HOME
+    else process.env.HOME = previousHome
+    if (previousProfile === undefined) delete process.env.USERPROFILE
+    else process.env.USERPROFILE = previousProfile
+    if (previousAgent === undefined) delete process.env.SSH_AUTH_SOCK
+    else process.env.SSH_AUTH_SOCK = previousAgent
+    fs.rmSync(home, { recursive: true, force: true })
+  }
+}
+
+test('connectionOptions does not blindly consume invalid ~/.ssh default identity files', () => {
+  withFakeHome((home) => {
+    fs.writeFileSync(path.join(home, '.ssh', 'id_ed25519'), 'dummy-default-key')
+    const options = connectionOptions({ host: '127.0.0.1', port: 22, username: 'tester' }, 3000)
+    assert.equal(options.privateKey, undefined)
+    assert.ok(options.agent)
+  })
+})
+
+test('connectionOptions falls back to a valid unencrypted default identity', () => {
+  withFakeHome((home) => {
+    const key = makeTestPrivateKey(false)
+    fs.writeFileSync(path.join(home, '.ssh', 'id_ed25519'), key)
+    const options = connectionOptions({ host: '127.0.0.1', port: 22, username: 'tester' }, 3000)
+    assert.ok(Buffer.isBuffer(options.privateKey))
+    assert.equal(options.privateKey.toString('utf8'), key)
+    assert.ok(options.agent)
+  })
+})
+
+test('connectionOptions skips an encrypted default identity without passphrase and keeps agent', () => {
+  withFakeHome((home) => {
+    const key = makeTestPrivateKey(true)
+    fs.writeFileSync(path.join(home, '.ssh', 'id_ed25519'), key)
+    const options = connectionOptions({ host: '127.0.0.1', port: 22, username: 'tester' }, 3000)
+    assert.equal(options.privateKey, undefined)
+    assert.ok(options.agent)
+  })
+})
+
+test('connectionOptions prefers an explicit IdentityFile over default identities', () => {
+  withFakeHome((home) => {
+    const defaultKey = makeTestPrivateKey(false)
+    const explicitKey = makeTestPrivateKey(false)
+    fs.writeFileSync(path.join(home, '.ssh', 'id_ed25519'), defaultKey)
+    const explicitPath = path.join(home, 'explicit.key')
+    fs.writeFileSync(explicitPath, explicitKey)
+    const options = connectionOptions({ host: '127.0.0.1', port: 22, username: 'tester', privateKeyPath: explicitPath }, 3000)
+    assert.equal(options.privateKey.toString('utf8'), explicitKey)
+    assert.equal(options.privateKeyPath, explicitPath)
+  })
+})
+
+test('dockerImageCommandRef keeps the repository tag used for multi-tag image removal', () => {
+  assert.equal(dockerImageCommandRef({ id: 'sha256:aaa', repository: 'repo', tag: 'v1' }), 'repo:v1')
+  assert.equal(dockerImageCommandRef({ id: 'sha256:aaa', repository: '<none>', tag: '<none>' }), 'sha256:aaa')
+})
+
+test('SshPool dropTarget leaves error sinks so late ssh2/SFTP errors cannot crash the host', () => {
+  const pool = new SshPool({ idleCloseMs: 60000 })
+  const sinks = []
+  const makeChannel = (label) => ({
+    end() {},
+    destroy() {},
+    removeAllListeners() {},
+    on(event, handler) { if (event === 'error') sinks.push([label, handler]) },
+  })
+  const fakeEntry = {
+    key: '10.0.0.2:22:root',
+    lastUsed: Date.now(),
+    activeOps: 0,
+    ready: Promise.resolve(),
+    sftp: makeChannel('sftp'),
+    sftpPromise: null,
+    client: makeChannel('client'),
+  }
+  pool.entries.set(fakeEntry.key, fakeEntry)
+  pool.dropTarget({ host: '10.0.0.2', port: 22, username: 'root' })
+  assert.deepEqual(sinks.map(([label]) => label).sort(), ['client', 'sftp'])
+  for (const [, handler] of sinks) assert.doesNotThrow(() => handler(new Error('late protocol error')))
   pool.closeAll()
 })

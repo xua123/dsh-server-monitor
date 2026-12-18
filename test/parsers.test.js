@@ -338,3 +338,34 @@ test('parseNpuSmi captures both chips of a dual-chip Ascend NPU card', () => {
   assert.equal(cards[1].chipId, 1)
   assert.equal(cards[1].utilization, 34)
 })
+
+test('parseGpuCsv keeps temperature, power and uuid from the 9-column fallback query', () => {
+  const gpus = parseGpuCsv('0, Tesla V100-SXM2-32GB, 12, 2048, 32768, 42, 65.0, 300.0, GPU-legacy')
+  assert.equal(gpus.length, 1)
+  assert.equal(gpus[0].temperature, 42)
+  assert.equal(gpus[0].powerW, 65)
+  assert.equal(gpus[0].powerLimit, 300)
+  assert.equal(gpus[0].uuid, 'GPU-legacy')
+  assert.equal(gpus[0].computeCap, '7.0')
+})
+
+test('SSH Include relative paths resolve from the ssh directory and keep first-wins priority', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-ssh-include-'))
+  try {
+    const sshDir = path.join(root, 'ssh')
+    const includeDir = path.join(sshDir, 'conf.d')
+    fs.mkdirSync(includeDir, { recursive: true })
+    fs.writeFileSync(path.join(includeDir, 'extra'), 'Host box1\n  HostName 10.0.0.9\n  User late\nHost box2\n  HostName 10.0.0.2\n  User bob\n', 'utf8')
+    const mainConfig = path.join(root, 'config')
+    fs.writeFileSync(mainConfig, 'Host box1\n  HostName 10.0.0.1\n  User alice\nInclude conf.d/extra\n', 'utf8')
+    const targets = readSshConfigTargets(mainConfig, { sshDir })
+    const box1 = targets.find((entry) => entry.alias === 'box1')
+    const box2 = targets.find((entry) => entry.alias === 'box2')
+    assert.equal(box1.host, '10.0.0.1')
+    assert.equal(box1.username, 'alice')
+    assert.equal(box2.host, '10.0.0.2')
+    assert.equal(box2.username, 'bob')
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+})
