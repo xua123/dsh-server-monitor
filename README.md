@@ -18,7 +18,7 @@ A server resource monitor for [DeepSeek Harness](https://github.com/deepseek-ai/
 - **Workspace-aware monitoring** — the global panel covers local and SSH hosts; right-clicking a workspace and choosing **Resource Monitor** opens only that workspace's bound server detail; the session **Resource Monitor** tab also follows the current workspace.
 - **Server sessions** — create a DSH session from a server card, browse remote directories, and optionally open a remote terminal and remote folder after creation.
 - **Remote terminal** — a right-sidebar terminal bound to the session's remote server. Multiple terminals can be opened in the same session.
-- **Remote folder** — a right-sidebar file manager with folder navigation, create, upload, download, image/text preview, edit/save, delete, batch download and batch delete. Operations show progress and completion feedback.
+- **Remote folder** — a right-sidebar file manager with folder navigation, create, upload files or folders, download, image/text preview, edit/save, delete, batch download/upload, and cancellable transfers. Operations show progress and completion feedback.
 - **Container folder** — running containers open their filesystem in the same right-sidebar file manager with the same file operations.
 - **Container terminal** — running containers open a terminal inside the container in the right sidebar.
 - **Server management** — hide/restore servers, remove SSH Host blocks, sync or edit SSH connection settings, and add manual servers.
@@ -46,10 +46,10 @@ https://github.com/xua123/dsh-server-monitor
 ### GitHub Release tarball
 
 ```text
-https://github.com/xua123/dsh-server-monitor/releases/download/v0.2.19/dsh-server-monitor-0.2.19.tgz
+https://github.com/xua123/dsh-server-monitor/releases/download/v0.2.20/dsh-server-monitor-0.2.20.tgz
 ```
 
-The URL is pinned to `v0.2.19`, so the asset name can safely contain the version.
+The URL is pinned to `v0.2.20`, so the asset name can safely contain the version.
 
 Requirements: DSH `>= 0.2.1-rc.1`, Node `>= 22.15.0`.
 
@@ -87,12 +87,13 @@ Remote folder operations:
 
 - enter folders and go back to the parent;
 - create files and folders;
-- drag-and-drop upload or click **Upload**;
-- download files, choosing the save location first;
+- drag-and-drop files or folders, or click **Upload** / **Upload folder**;
+- upload files or directories recursively with the same relative structure, with cancellation support;
+- download files, choosing the save location first, with cancellation support;
 - preview images and read text files (JSON, Python, Markdown, etc.);
 - edit and save text files;
 - delete files or folders with confirmation;
-- select multiple items for batch download or batch delete;
+- select multiple items for batch download or batch delete, with batch download cancellation;
 - show per-item progress and a final success/failure summary.
 
 ### Containers
